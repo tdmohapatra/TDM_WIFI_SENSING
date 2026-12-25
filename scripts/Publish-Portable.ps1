@@ -33,6 +33,11 @@ dotnet publish (Join-Path $Root "src\StarSensing.Dashboard\StarSensing.Dashboard
     -c $Configuration -r $Runtime --self-contained true -o $DashOut --nologo
 if ($LASTEXITCODE -ne 0) { throw "Dashboard publish failed with exit code $LASTEXITCODE" }
 
+Write-Host "Publishing StarSensing.Launcher ($Runtime, self-contained)..." -ForegroundColor Cyan
+dotnet publish (Join-Path $Root "src\StarSensing.Launcher\StarSensing.Launcher.csproj") `
+    -c $Configuration -r $Runtime --self-contained true -o $OutRoot --nologo
+if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed with exit code $LASTEXITCODE" }
+
 Write-Host "Staging Python sources (excluding venv & __pycache__)..." -ForegroundColor Cyan
 $PySrc = Join-Path $Root "src\StarSensing.Python"
 Get-ChildItem -Path $PySrc -Force | Where-Object {
@@ -54,9 +59,9 @@ STAR_SENSING Portable Bundle ($Runtime)
    - Inside Python\: python -m venv venv && venv\Scripts\pip install -r requirements.txt
    - Run: venv\Scripts\python.exe server.py
    - Without Python, Engine falls back automatically to C# rule-based motion detection.
-4. Start:
-   - Run Engine\StarSensing.Engine.exe
-   - Run Dashboard\StarSensing.Dashboard.exe
+4. Start (easiest):
+   - Double-click StarSensing.Launcher.exe for one-click START ALL / STOP ALL & live logs.
+   (Or run Engine\StarSensing.Engine.exe and Dashboard\StarSensing.Dashboard.exe manually.)
 "@
 Set-Content -Path (Join-Path $OutRoot "PORTABLE_README.txt") -Value $readme -Encoding UTF8
 

@@ -2,7 +2,7 @@
 
 > **For AI agents and developers:** Read this file **first** before searching the codebase for any STAR_SENSING task. It maps features → files, data flows, and common change locations.
 
-Last updated: 2026-12-26 (.NET 10 + V3 Option B UI + V3.5 Unified Live Sensing Command Center)
+Last updated: 2026-12-26 (v3.6.0 — .NET 10 + V3 Option B UI + V3.5 Live Sensing + Control Center Launcher)
 
 ---
 
@@ -27,7 +27,8 @@ STAR_SENSING/
 └── src/
     ├── StarSensing.Core/          # Shared proto, models, interfaces
     ├── StarSensing.Engine/        # Wi-Fi scan, SQL, gRPC server, ML bridge
-    ├── StarSensing.Dashboard/     # WPF UI (7 tabs)
+    ├── StarSensing.Dashboard/     # WPF UI (Live Sensing + 7 tabs)
+    ├── StarSensing.Launcher/      # WPF one-click Control Center (Start/Stop All or individual)
     └── StarSensing.Python/        # gRPC ML processor + training scripts
 ```
 
@@ -36,6 +37,7 @@ STAR_SENSING/
 | `StarSensing.Core` | `net10.0` | Proto source of truth, C# models, interfaces |
 | `StarSensing.Engine` | `net10.0` | Background scan loop, freshness tracking, persistence, gRPC `:5050` |
 | `StarSensing.Dashboard` | `net10.0-windows10.0.19041.0` | WPF client (Obsidian Command Center, Live Sensing + 7 tabs), direct SQL for locations/replay |
+| `StarSensing.Launcher` | `net10.0-windows10.0.19041.0` | WPF Control Center UI (Start/Stop All or per-service, live logs, Dev/Portable auto-detect) |
 | `StarSensing.Python` | Python 3.10+ venv | gRPC ML server `:5051`, model training |
 | `tests/StarSensing.Tests` | `net10.0-windows10.0.19041.0` | xUnit automated tests |
 
@@ -96,8 +98,14 @@ WiFiScannerService.ScanAsync()
 ## 4. Startup
 
 ```powershell
-# Recommended — runs requirement check + auto-setup (password 7787) then full stack
+# Easiest UI — one-click START ALL / STOP ALL + individual service control + live logs
+.\src\StarSensing.Launcher\bin\Release\net10.0-windows10.0.19041.0\StarSensing.Launcher.exe
+
+# CLI full stack — runs requirement check + auto-setup (password 7787) then full stack
 .\Start-StarSensing.ps1
+
+# Self-contained Windows x64 portable bundle (includes Launcher, Engine, Dashboard, Python sources)
+.\scripts\Publish-Portable.ps1 -Zip
 
 # Setup / requirements only
 .\scripts\Setup-StarSensing.ps1

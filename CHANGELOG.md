@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.6.0] - 2026-12-26
+
+### Added
+- **STAR_SENSING Control Center** (`src/StarSensing.Launcher`, WPF `.NET 10`, zero extra dependencies):
+  - One-click `▶ START ALL` (SQL check → Python ML `:5051` optional → Engine `:5050` → Dashboard) and `■ STOP ALL` (leaves SQL Server untouched).
+  - Independent per-service `Start` / `Stop` / `Restart` controls with live status dots (`RUNNING`, `RUNNING (EXT)`, `STOPPED`, `STARTING...`, `NOT FOUND`), PID, and uptime.
+  - Bounded live log console (600 lines) with source filters (`All`, `System`, `Python`, `Engine`, `SQL`), `Auto-scroll`, `Copy`, and `Clear`.
+  - Auto-detects Dev Repo vs. Portable Bundle and forwards optional `.env` variables; handles SQL Server UAC elevation gracefully.
+- Integrated `StarSensing.Launcher` into `StarSensing.slnx` and `scripts/Publish-Portable.ps1` (published to the root of `artifacts/portable/`).
+- Updated `README.md` and `PROJECT_GUIDE.md` for `.NET 10`, `Live Sensing` + 7 tabs, `StarSensing.Launcher`, manual/individual execution, automated tests, and CI.
+
 ## [3.5.0] - 2026-12-26
 
 ### Added

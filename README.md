@@ -1,15 +1,16 @@
 # STAR_SENSING
 
-Wi-Fi **passive sensing** stack for Windows — scans nearby access points, runs ML on RSSI
-fluctuations to detect motion, zones, and anomalies (no cameras), persists to SQL Server, and
-visualizes everything in a WPF dashboard.
+Wi-Fi **passive sensing** stack for Windows — scans nearby access points, runs optional ML on RSSI
+fluctuations to detect motion, probabilistic zones, and RF disturbances (no cameras), persists to
+SQL Server, and visualizes everything in a `.NET 10` WPF command center.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    subgraph Engine[".NET 8 Engine — Kestrel HTTP/2 :5050"]
-        WS["WiFiScannerService\n(scan ~50ms)"]
+    Launcher["StarSensing.Launcher\n(One-Click / Per-Service UI)"]
+    subgraph Engine[".NET 10 Engine — Kestrel HTTP/2 :5050"]
+        WS["WiFiScannerService\n(freshness + ~50ms poll)"]
         SS["SqlServerStore\n(raw measurements)"]
         SMD["SmartMotionDetector"]
         MDS["MotionDetectorService\n(local fallback)"]
@@ -21,19 +22,22 @@ flowchart LR
         SP["SignalProcessor\nenrich + anomaly detection"]
         LSTM["LSTM motion score"]
         CNN["CNN heatmap"]
-        ZONE["spatial_inference\n(zones)"]
+        ZONE["spatial_inference\n(zones + disturbances)"]
     end
 
     SQL[("SQL Server\nStarSensing DB")]
 
-    subgraph Dashboard["WPF Dashboard (.NET 9) — 7 tabs"]
-        D1["Live Networks"]
-        D2["Motion / Replay"]
-        D3["Map / Locations"]
-        D4["Zones & Anomalies"]
-        D5["..."]
+    subgraph Dashboard["WPF Dashboard (.NET 10) — Live Sensing + 7 tabs"]
+        D0["Live Sensing (default)"]
+        D1["Signal Monitor"]
+        D2["Heatmap / Radar"]
+        D3["Area Map / SolidView"]
+        D4["Motion / Operations"]
     end
 
+    Launcher -. "start / stop / logs" .-> Engine
+    Launcher -. "start / stop / logs" .-> Python
+    Launcher -. "start / stop" .-> Dashboard
     WS --> SS --> SMD
     SMD -- "gRPC ProcessBatch" --> SP
     SP --> LSTM --> ZONE
@@ -49,51 +53,61 @@ flowchart LR
     Dashboard -- "direct SQL\n(locations/replay)" --> SQL
 ```
 
-- **Engine** (.NET 8, `Microsoft.NET.Sdk.Worker`, ManagedNativeWifi, Grpc.AspNetCore): scan loop,
-  persistence, gRPC server. Runs standalone — Python is optional/best-effort.
-- **Python** (optional, gRPC `:5051`): LSTM/CNN motion scores, spatial zone inference, anomaly
-  detection. Engine falls back to its own rule-based `MotionDetectorService` if Python is down.
-- **SQL Server** (`StarSensing` DB): single source of truth, schema auto-created on first run.
-- **Dashboard** (WPF, .NET 9): 7 tabs, gRPC client to Engine + direct SQL for locations/replay.
+- **Launcher** (`.NET 10` WPF): One-click `START ALL` / `STOP ALL`, individual `Start` / `Stop` / `Restart` for SQL Server, Python ML, Engine, and Dashboard, plus a live merged log viewer.
+- **Engine** (`.NET 10`, ManagedNativeWifi, Grpc.AspNetCore): Scan loop with duplicate/freshness tracking, persistence, gRPC server (`:5050`). Runs standalone — Python is optional.
+- **Python** (optional, gRPC `:5051`): LSTM/CNN motion scores, spatial zone inference, RF disturbance detection. Engine falls back to rule-based `MotionDetectorService` when Python is unavailable.
+- **SQL Server** (`StarSensing` DB, optional): Single source of truth, schema auto-created on first run.
+- **Dashboard** (`.NET 10` WPF): Obsidian Command Center featuring **Live Sensing** (default opening workspace with 5 modes, 5-group Intelligence Panel, and synchronized timeline) plus all 7 original tabs.
 
-Motion confidence is always `max(rule-based, LSTM×0.85, CNN×0.75)` — never a single model in isolation.
+Motion confidence formula: `max(rule-based, LSTM×0.85, CNN×0.75)`.
 
 ## Tech stack
 
 | Layer | Stack |
 |---|---|
-| Engine | .NET 8, Grpc.AspNetCore 2.80, ManagedNativeWifi 3.0.2, Microsoft.Data.SqlClient 7.0 |
-| Dashboard | .NET 9 (`net9.0-windows10.0.19041`), WPF, CommunityToolkit.Mvvm 8.4, ScottPlot.WPF, SkiaSharp.Views.WPF |
-| Core | Shared lib (net8.0) — proto source of truth, models, interfaces |
-| Python | 3.10+ (3.12 target), gRPC, TensorFlow-CPU/Keras (`.keras`), sklearn fallback, pyodbc |
-| RPC | gRPC + Protobuf — `Core/Protos/star_sensing.proto` is the single source, regenerated for C# on build |
-| DB | SQL Server (local/Express), schema created by Engine on first run |
+| Core | `.NET 10` (`net10.0`) — proto source of truth, shared models, interfaces |
+| Engine | `.NET 10` (`net10.0`), Grpc.AspNetCore 2.80, ManagedNativeWifi, Microsoft.Data.SqlClient 7.0 |
+| Dashboard | `.NET 10` (`net10.0-windows10.0.19041.0`), WPF, CommunityToolkit.Mvvm 8.4.2, ScottPlot.WPF 5.1.58, SkiaSharp.Views.WPF 3.119.4 |
+| Launcher | `.NET 10` (`net10.0-windows10.0.19041.0`), WPF (zero extra NuGet dependencies) |
+| Python | 3.10+ (3.11/3.12), gRPC, TensorFlow-CPU/Keras (`.keras`), scikit-learn, NumPy/SciPy, pyodbc |
+| RPC | gRPC + Protobuf — `src/StarSensing.Core/Protos/star_sensing.proto` |
+| DB | SQL Server (local/Express), schema auto-created/migrated on first run |
 
 ## Folder structure
 
 ```
-src/StarSensing.Core/        Protos/, Models/, Interfaces/  — shared, no business logic
-src/StarSensing.Engine/      Services/, Workers/            — scan → store → process → publish
-src/StarSensing.Dashboard/   Views/, ViewModels/, Services/, Models/, Themes/ — WPF, 7 tabs
-src/StarSensing.Python/      *.py, models/ (.keras), protos/ — gRPC ML server + offline training
-scripts/                     Setup, launch, purge PowerShell scripts + sql/
-docs/                        MANUAL_MODEL_TRAINING.md
+src/StarSensing.Core/        Protos/, Models/, Interfaces/ — shared contracts
+src/StarSensing.Engine/      Services/, Workers/           — scan → store → process → publish
+src/StarSensing.Dashboard/   Views/, ViewModels/, Services/, Controls/, Themes/ — Live Sensing + 7 tabs
+src/StarSensing.Launcher/    WPF Control Center (Start/Stop All, per-service controls, live logs)
+src/StarSensing.Python/      *.py, models/ (.keras), protos/, tests/ — gRPC ML server + training
+tests/StarSensing.Tests/     xUnit automated test suite
+scripts/                     Setup, launch, purge, and Publish-Portable.ps1 scripts
+.github/workflows/ci.yml     GitHub Actions CI (.NET 10, Python tests, tag/dispatch portable zip)
+docs/                        V3.5 implementation guide & screenshots
 ```
 
-See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map (feature → View/ViewModel/Service,
-gRPC endpoints, DB tables) and [`CLAUDE.md`](CLAUDE.md) for conventions and constraints.
+See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, and [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md) for V3.5 architecture.
 
 ## Getting started
 
+### Option 1: Control Center UI (recommended)
+Build once, then double-click `StarSensing.Launcher.exe` for one-click `START ALL` / `STOP ALL` or individual service buttons:
+
 ```powershell
-# Full stack — preflight checks + setup + build + launch all 3 services
+dotnet build StarSensing.slnx -c Release
+.\src\StarSensing.Launcher\bin\Release\net10.0-windows10.0.19041.0\StarSensing.Launcher.exe
+```
+
+Services started outside the Launcher are automatically detected as `RUNNING (EXT)` and can still be monitored, stopped, or restarted.
+
+### Option 2: PowerShell launcher
+```powershell
 .\Start-StarSensing.ps1                 # add -SkipBuild / -NoPython / -SkipSetup as needed
 ```
 
-Requires SQL Server (local/Express) and a `.env` (copy from `.env.example`) — see
-[`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md).
-
-Manual run (each service in its own terminal):
+### Option 3: Manual / individual services
+Each service runs independently in its own terminal (or via `scripts\Launch-*.ps1`):
 
 ```powershell
 dotnet run --project src/StarSensing.Engine
@@ -101,15 +115,38 @@ dotnet run --project src/StarSensing.Engine
 dotnet run --project src/StarSensing.Dashboard
 ```
 
+### Option 4: Self-contained portable Windows bundle (no `.NET 10` needed on target PC)
+```powershell
+.\scripts\Publish-Portable.ps1          # outputs artifacts\portable\
+.\scripts\Publish-Portable.ps1 -Zip     # outputs artifacts\portable.zip
+```
+
+Includes `StarSensing.Launcher.exe`, `Engine\`, `Dashboard\`, staged `Python\` sources (without `venv/`), and `PORTABLE_README.txt`.
+
+## Configuration (cross-machine / non-localhost SQL)
+
+- **Dashboard:** `STAR_SENSING_CS` → `SQL_CONNECTION_STRING` → `appsettings.json` (`ConnectionStrings:StarSensing`) → `Server=localhost;...` (and `DASHBOARD_GRPC_URL` → `ENGINE_GRPC_URL` → `EngineGrpcUrl` → `http://localhost:5050`).
+- **Engine:** `src/StarSensing.Engine/appsettings.json`.
+- **Python:** `STAR_SENSING_CS` → `SQL_CONNECTION_STRING` → `DEFAULT_CS` (normalizes `.NET` `True`/`False` booleans for `pyodbc`).
+
+## Testing & CI
+
+```powershell
+dotnet build StarSensing.slnx -c Release
+dotnet test tests/StarSensing.Tests/StarSensing.Tests.csproj -c Release --no-build
+
+cd src/StarSensing.Python
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `.NET 10` build/tests and Python unit tests on every push/PR to `main`, and publishes `star-sensing-win-x64` (`artifacts/portable.zip`) on `v*` tags or manual `workflow_dispatch`.
+
 ## Database overview
 
 | Table | Owner | Contents |
 |---|---|---|
 | `Measurements`, `AccessPoints` | Engine | Raw RSSI scans, AP metadata |
 | `WiFi_Features` | Engine | Variance/entropy/motion confidence per batch+AP (training + replay) |
-| `Motion_Events`, `Zone_State` | Engine | Detected motion events, spatial zone occupancy |
+| `Motion_Events`, `Zone_State`, `Rf_Disturbances` | Engine | Motion events, spatial zone occupancy, conservative RF disturbances |
 | `Locations`, `LocationSignals` | Dashboard | Named map snapshots + per-BSSID bearing/distance |
 | `RouterBearings`, `MapSettings` | Dashboard | Persistent calibrated bearings, north offset |
-
-No automated test suite — validate changes by running the stack and checking the relevant
-Dashboard tab / Engine logs / SQL tables.
