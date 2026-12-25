@@ -12,8 +12,19 @@ namespace StarSensing.Dashboard.Views
 
             // Global click sound for every button in the app.
             AddHandler(Button.ClickEvent, new RoutedEventHandler(OnAnyButtonClick), true);
+            Closed += (_, _) => (DataContext as IDisposable)?.Dispose();
         }
 
         private void OnAnyButtonClick(object sender, RoutedEventArgs e) => SoundService.Click();
+
+        private void OnNavRadioChecked(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.MainViewModel vm &&
+                sender is RadioButton rb &&
+                int.TryParse(rb.Tag?.ToString(), out var idx))
+            {
+                vm.SelectedTabIndex = idx;
+            }
+        }
     }
 }

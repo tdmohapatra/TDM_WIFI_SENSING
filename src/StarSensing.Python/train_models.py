@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from bearing_store import load_bearings_from_sql
-from cnn_heatmap import GRID, build_activity_grid
+from cnn_heatmap import GRID, build_activity_grid, normalize_activity_grid
 from lstm_predictor import N_FEATURES, SEQ_LEN
 from map_geometry import positions_from_signals
 from zone_predictor import MAX_ZONES, ZONE_DIM
@@ -203,7 +203,7 @@ def build_cnn_dataset(
     for _, batch, label in batches:
         positions = positions_from_signals(batch, bearings, map_radius_m)
         grid = build_activity_grid(batch, positions)
-        norm = grid / max(float(grid.max()), 1e-6)
+        norm = normalize_activity_grid(grid)
         xs.append(norm)
         ys.append(float(label))
     return np.array(xs, dtype=np.float32), np.array(ys, dtype=np.float32)
@@ -232,7 +232,7 @@ def build_zone_dataset(
             continue
         positions = positions_from_signals(batch, bearings, map_radius_m)
         grid = build_activity_grid(batch, positions)
-        norm = grid / max(float(grid.max()), 1e-6)
+        norm = normalize_activity_grid(grid)
         xs.append(norm)
         ys.append(_zones_to_vector(zones))
     return np.array(xs, dtype=np.float32), np.array(ys, dtype=np.float32)
@@ -332,10 +332,13 @@ def train_zone(x: np.ndarray, y: np.ndarray, epochs: int, out_dir: Path) -> None
         x4 = x.reshape(-1, GRID, GRID, 1)
         model = keras.Sequential([
             layers.Input(shape=(GRID, GRID, 1)),
-            layers.Conv2D(24, 3, activation="relu", padding="same"),
+            layers.Conv2D(16, 3, activation="relu", padding="same"),
             layers.MaxPooling2D(2),
-            layers.Conv2D(48, 3, activation="relu", padding="same"),
-            layers.GlobalAveragePooling2D(),
+            layers.Conv2D(32, 3, activation="relu", padding="same"),
+            layers.MaxPooling2D(2),
+            layers.Conv2D(16, 3, activation="relu", padding="same"),
+            # Preserve spatial (x, y) layout rather than GlobalAveragePooling2D.
+            layers.Flatten(),
             layers.Dense(64, activation="relu"),
             layers.Dropout(0.2),
             layers.Dense(out_dim, activation="sigmoid"),

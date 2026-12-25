@@ -15,7 +15,9 @@ public enum SignalSourceMode
 {
     Selected = 0,
     All = 1,
-    Connected = 2
+    Connected = 2,
+    Top20Online = 3,
+    Online = 4
 }
 
 public partial class AreaMapViewModel : ObservableObject
@@ -29,6 +31,7 @@ public partial class AreaMapViewModel : ObservableObject
     private readonly CompassService _compass;
     private readonly HistoricalTimelineService? _timeline;
     private readonly TimeRangeService? _timeRange;
+    private readonly MeasurementStreamService? _sharedMeasurements;
     private bool _savedNetworksLoaded;
 
     public TimeRangeService? TimeRange => _timeRange;
@@ -85,7 +88,10 @@ public partial class AreaMapViewModel : ObservableObject
     private string _positionSource = "Polar estimate";
 
     [ObservableProperty]
-    private SignalSourceMode _selectedSignalSource = SignalSourceMode.Selected;
+    private SignalSourceMode _selectedSignalSource = SignalSourceMode.Top20Online;
+
+    [ObservableProperty]
+    private string _performanceWarning = string.Empty;
 
     [ObservableProperty]
     private string _connectedBssid = string.Empty;
@@ -98,9 +104,31 @@ public partial class AreaMapViewModel : ObservableObject
         : $"Live @ {SampleIntervalMs}ms";
 
     public ObservableCollection<ZoneDisplayItem> ActiveZones { get; } = new();
+    public ObservableCollection<RfDisturbanceMsg> ActiveDisturbances { get; } = new();
 
     [ObservableProperty]
     private int _activeZoneCount;
+
+    [ObservableProperty]
+    private string _locationStatus = "LOCATION UNCERTAIN";
+
+    [ObservableProperty]
+    private string _freshnessText = "Waiting for fresh scan...";
+
+    [ObservableProperty]
+    private string _modelHealthText = "ML: waiting";
+
+    [ObservableProperty]
+    private bool _showAps = true;
+
+    [ObservableProperty]
+    private bool _showZones = true;
+
+    [ObservableProperty]
+    private bool _showDisturbances = true;
+
+    [ObservableProperty]
+    private double _confidenceThreshold = 0.05;
 
     partial void OnTimeFrameSecondsChanged(int value) => OnPropertyChanged(nameof(TimeFrameText));
 
@@ -135,7 +163,8 @@ public partial class AreaMapViewModel : ObservableObject
         BearingStoreService bearingStore,
         CompassService compass,
         HistoricalTimelineService? timeline,
-        TimeRangeService? timeRange)
+        TimeRangeService? timeRange,
+        MeasurementStreamService? sharedMeasurements = null)
     {
         _grpc = grpc;
         _filterManager = filterManager;
@@ -144,18 +173,29 @@ public partial class AreaMapViewModel : ObservableObject
         _compass = compass;
         _timeline = timeline;
         _timeRange = timeRange;
+        _sharedMeasurements = sharedMeasurements;
         Networks = _filterManager.Networks;
         SelectedNetworks = _filterManager.SelectedNetworks;
         _bearingStore.BearingsChanged += () => _ = RefreshSavedPositionsAsync();
         CompassStatus = _compass.StatusText;
         _ = InitializeBearingsAsync();
         _ = LoadSavedNetworksWhenReadyAsync();
-        RestartMeasurementStream();
+        if (_sharedMeasurements != null)
+            _sharedMeasurements.BatchReceived += HandleSharedBatch;
+        else
+            RestartMeasurementStream();
         if (_envStream != null)
             _envStream.StateReceived += OnSharedEnvironmentState;
         if (_timeline != null)
             _timeline.FrameChanged += OnHistoricalFrame;
         _ = RefreshConnectedNetworkLoopAsync();
+    }
+
+    private void HandleSharedBatch(MeasurementBatch batch)
+    {
+        if (batch.Timestamp != null)
+            MeasurementLatencyMs = Math.Max(0, (DateTimeOffset.UtcNow - batch.Timestamp.ToDateTimeOffset()).TotalMilliseconds);
+        OnMeasurementsReceived?.Invoke(batch);
     }
 
     private async Task LoadSavedNetworksWhenReadyAsync()
@@ -182,6 +222,29 @@ public partial class AreaMapViewModel : ObservableObject
             ActiveApCount = frame.ActiveApCount;
             LstmMotionPct = frame.LstmMotionConfidence * 100.0;
             CnnActivityPct = frame.CnnActivityScore * 100.0;
+            LocationStatus = frame.LocationStatus;
+            FreshnessText = frame.EffectiveSampleRateHz > 0
+                ? $"Replay · {frame.EffectiveSampleRateHz:F2} Hz · {frame.FreshApCount} fresh"
+                : $"Replay · {frame.Source}";
+            ModelHealthText = string.IsNullOrWhiteSpace(frame.ModelHealth) ? $"ML: {frame.Source}" : $"ML: {frame.ModelHealth}";
+            ActiveDisturbances.Clear();
+            foreach (var d in frame.Disturbances)
+            {
+                ActiveDisturbances.Add(new RfDisturbanceMsg
+                {
+                    Id = d.DisturbanceId,
+                    Bssid = d.Bssid,
+                    Label = d.Label,
+                    X = d.X,
+                    Y = d.Y,
+                    Score = d.Score,
+                    AttenuationDb = d.AttenuationDb,
+                    SupportingApCount = d.SupportingApCount,
+                    IsPersistent = d.IsPersistent,
+                    DurationMs = d.DurationMs,
+                    IsUncertain = d.IsUncertain
+                });
+            }
             UpdateActiveZonesFromStored(frame.Zones);
             foreach (var ap in frame.ApFeatures)
             {
@@ -280,6 +343,15 @@ public partial class AreaMapViewModel : ObservableObject
             ActiveApCount = state.ActiveApCount;
             LstmMotionPct = state.LstmMotionConfidence * 100.0;
             CnnActivityPct = state.CnnActivityScore * 100.0;
+            LocationStatus = string.IsNullOrWhiteSpace(state.LocationStatus) ? "LOCATION UNCERTAIN" : state.LocationStatus;
+            FreshnessText = state.EffectiveSampleRateHz > 0
+                ? $"{state.EffectiveSampleRateHz:F2} Hz · {state.FreshApCount} fresh / {state.DuplicateApCount} cached"
+                : $"{state.FreshApCount} fresh / {state.DuplicateApCount} cached";
+            string src = string.IsNullOrWhiteSpace(state.Source) ? "Unknown" : state.Source;
+            ModelHealthText = string.IsNullOrWhiteSpace(state.ModelHealth) ? src : $"{src} · {state.ModelHealth}";
+            ActiveDisturbances.Clear();
+            foreach (var d in state.Disturbances)
+                ActiveDisturbances.Add(d);
 
             UpdateActiveZones(state.Zones);
 
@@ -423,6 +495,11 @@ public partial class AreaMapViewModel : ObservableObject
 
     private void RestartMeasurementStream()
     {
+        if (_sharedMeasurements != null)
+        {
+            _sharedMeasurements.SetIntervalMs(SampleIntervalMs);
+            return;
+        }
         _measurementStreamCts?.Cancel();
         _measurementStreamCts = new CancellationTokenSource();
         _ = SubscribeToMeasurements(_measurementStreamCts.Token);
@@ -484,7 +561,13 @@ public partial class AreaMapViewModel : ObservableObject
                 OccupancyPct = z.OccupancyConfidence * 100.0,
                 MotionPct = z.MotionConfidence * 100.0,
                 ColorHex = string.IsNullOrWhiteSpace(z.Color) ? "#4361ee" : z.Color,
-                Summary = $"Occupancy {z.OccupancyConfidence * 100:F0}% · Motion {z.MotionConfidence * 100:F0}%"
+                Uncertainty = z.Uncertainty,
+                IsUncertain = z.IsUncertain,
+                StatusLabel = string.IsNullOrWhiteSpace(z.StatusLabel) ? (z.IsUncertain ? "LOCATION UNCERTAIN" : "ACTIVE") : z.StatusLabel,
+                SupportingApCount = z.SupportingApCount,
+                Summary = z.IsUncertain
+                    ? $"LOCATION UNCERTAIN · Occ {z.OccupancyConfidence * 100:F0}% · Motion {z.MotionConfidence * 100:F0}%"
+                    : $"Occupancy {z.OccupancyConfidence * 100:F0}% · Motion {z.MotionConfidence * 100:F0}% · {z.SupportingApCount} APs"
             });
         }
 
@@ -506,7 +589,13 @@ public partial class AreaMapViewModel : ObservableObject
                 OccupancyPct = z.OccupancyConfidence * 100.0,
                 MotionPct = z.MotionConfidence * 100.0,
                 ColorHex = string.IsNullOrWhiteSpace(z.Color) ? "#4361ee" : z.Color,
-                Summary = $"Occupancy {z.OccupancyConfidence * 100:F0}% · Motion {z.MotionConfidence * 100:F0}%"
+                Uncertainty = z.Uncertainty,
+                IsUncertain = z.IsUncertain,
+                StatusLabel = string.IsNullOrWhiteSpace(z.StatusLabel) ? (z.IsUncertain ? "LOCATION UNCERTAIN" : "ACTIVE") : z.StatusLabel,
+                SupportingApCount = z.SupportingApCount,
+                Summary = z.IsUncertain
+                    ? $"LOCATION UNCERTAIN · Occ {z.OccupancyConfidence * 100:F0}% · Motion {z.MotionConfidence * 100:F0}%"
+                    : $"Occupancy {z.OccupancyConfidence * 100:F0}% · Motion {z.MotionConfidence * 100:F0}% · {z.SupportingApCount} APs"
             });
         }
 

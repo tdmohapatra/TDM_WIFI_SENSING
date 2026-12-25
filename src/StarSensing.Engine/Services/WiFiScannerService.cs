@@ -8,6 +8,7 @@ public class WiFiScannerService : IWiFiScanner
 {
     private readonly ILogger<WiFiScannerService> _logger;
     private readonly List<Guid> _interfaces = new();
+    private readonly FreshnessTracker _freshness = new();
     private DateTimeOffset _lastTriggerScan = DateTimeOffset.MinValue;
     private static readonly TimeSpan TriggerScanInterval = TimeSpan.FromSeconds(2);
 
@@ -59,12 +60,17 @@ public class WiFiScannerService : IWiFiScanner
                 {
                     await NativeWifi.ScanNetworksAsync(TimeSpan.FromSeconds(2), cancellationToken);
                     _lastTriggerScan = DateTimeOffset.UtcNow;
+                    _freshness.AdvanceScanSequence();
                 }
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Wi-Fi scan trigger failed; using cached BSS list.");
                 }
             }
+
+            var sampleTime = DateTimeOffset.UtcNow;
+            batch.Timestamp = sampleTime;
+            batch.ScanSequence = _freshness.CurrentScanSequence;
 
             foreach (var ifaceId in _interfaces)
             {
@@ -84,19 +90,30 @@ public class WiFiScannerService : IWiFiScanner
                 {
                     if (bss?.Bssid is null) continue;
 
+                    string bssidStr = bss.Bssid.ToString();
+                    int freqKHz = (int)bss.Frequency;
+                    int channel = WiFiNetwork.FrequencyToChannel(freqKHz);
+                    var (isDup, seq, ageMs) = _freshness.Observe(
+                        bssidStr, bss.Rssi, bss.LinkQuality, channel, freqKHz, sampleTime);
+
                     var measurement = new SignalMeasurement
                     {
-                        Bssid = bss.Bssid.ToString(),
+                        Bssid = bssidStr,
                         Ssid = bss.Ssid?.ToString() ?? "Hidden",
                         RssiDbm = bss.Rssi,
                         SignalQuality = bss.LinkQuality,
-                        FrequencyKHz = (int)bss.Frequency,
-                        Channel = WiFiNetwork.FrequencyToChannel((int)bss.Frequency),
-                        Timestamp = DateTimeOffset.UtcNow
+                        FrequencyKHz = freqKHz,
+                        Channel = channel,
+                        Timestamp = sampleTime,
+                        IsDuplicate = isDup,
+                        ScanSequence = seq,
+                        SampleAgeMs = ageMs
                     };
                     batch.Measurements.Add(measurement);
                 }
             }
+
+            batch.EffectiveSampleRateHz = _freshness.EffectiveSampleRateHz;
 
             if (batch.NetworkCount == 0)
                 _logger.LogDebug("Wi-Fi enumerate returned 0 networks (driver may still be scanning).");

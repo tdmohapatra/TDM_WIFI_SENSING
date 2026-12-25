@@ -52,7 +52,7 @@ class BearingStore:
             cs = f"DRIVER={{ODBC Driver 17 for SQL Server}};{cs}"
 
         try:
-            conn = pyodbc.connect(cs)
+            conn = pyodbc.connect(cs, timeout=2)
             cur = conn.cursor()
             bearings: dict[str, float] = {}
             try:

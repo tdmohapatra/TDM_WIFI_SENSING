@@ -58,7 +58,10 @@ public class GrpcSensingService : SensingService.SensingServiceBase
                         SignalQuality = m.SignalQuality,
                         Channel = m.Channel,
                         FrequencyKhz = m.FrequencyKHz,
-                        Timestamp = Timestamp.FromDateTimeOffset(m.Timestamp)
+                        Timestamp = Timestamp.FromDateTimeOffset(m.Timestamp),
+                        IsDuplicate = m.IsDuplicate,
+                        ScanSequence = m.ScanSequence,
+                        SampleAgeMs = m.SampleAgeMs
                     });
                 }
                 await responseStream.WriteAsync(msg);
@@ -100,7 +103,16 @@ public class GrpcSensingService : SensingService.SensingServiceBase
                     ActiveApCount = state.ActiveApCount,
                     StabilityIndex = state.StabilityIndex,
                     LstmMotionConfidence = state.LstmMotionConfidence,
-                    CnnActivityScore = state.CnnActivityScore
+                    CnnActivityScore = state.CnnActivityScore,
+                    EffectiveSampleRateHz = state.EffectiveSampleRateHz,
+                    FreshApCount = state.FreshApCount,
+                    DuplicateApCount = state.DuplicateApCount,
+                    FrequencyAnalysisAvailable = state.FrequencyAnalysisAvailable,
+                    ModelHealth = state.ModelHealth,
+                    ModelVersion = state.ModelVersion,
+                    MotionActive = state.MotionActive,
+                    LocationStatus = state.LocationStatus,
+                    Source = state.Source
                 };
                 
                 foreach (var sig in state.Signals)
@@ -120,7 +132,15 @@ public class GrpcSensingService : SensingService.SensingServiceBase
                         IsAnomaly = sig.IsAnomaly,
                         MotionConfidence = sig.MotionConfidence,
                         Entropy = sig.Entropy,
-                        CrossCorrelation = sig.CrossCorrelation
+                        CrossCorrelation = sig.CrossCorrelation,
+                        IsFresh = sig.IsFresh,
+                        EffectiveSampleRateHz = sig.EffectiveSampleRateHz,
+                        FrequencyAvailable = sig.FrequencyAvailable,
+                        BaselineRssi = sig.BaselineRssi,
+                        BaselineDelta = sig.BaselineDelta,
+                        NoiseFloorVar = sig.NoiseFloorVar,
+                        DisturbanceLabel = sig.DisturbanceLabel,
+                        AttenuationScore = sig.AttenuationScore
                     });
                 }
 
@@ -135,7 +155,30 @@ public class GrpcSensingService : SensingService.SensingServiceBase
                         Radius = z.Radius,
                         OccupancyConfidence = z.OccupancyConfidence,
                         MotionConfidence = z.MotionConfidence,
-                        Color = z.Color
+                        Color = z.Color,
+                        Uncertainty = z.Uncertainty,
+                        IsUncertain = z.IsUncertain,
+                        StatusLabel = z.StatusLabel,
+                        Intensity = z.Intensity,
+                        SupportingApCount = z.SupportingApCount
+                    });
+                }
+
+                foreach (var d in state.Disturbances)
+                {
+                    msg.Disturbances.Add(new RfDisturbanceMsg
+                    {
+                        Id = d.Id,
+                        Bssid = d.Bssid,
+                        Label = d.Label,
+                        X = d.X,
+                        Y = d.Y,
+                        Score = d.Score,
+                        AttenuationDb = d.AttenuationDb,
+                        SupportingApCount = d.SupportingApCount,
+                        IsPersistent = d.IsPersistent,
+                        DurationMs = d.DurationMs,
+                        IsUncertain = d.IsUncertain
                     });
                 }
 
@@ -244,8 +287,11 @@ public class GrpcSensingService : SensingService.SensingServiceBase
         try
         {
             var batch = await _scanner.ScanAsync(context.CancellationToken);
-            await _store.StoreBatchAsync(batch, context.CancellationToken);
-            await _processor.ProcessAsync(batch, context.CancellationToken);
+            if (batch.FreshCount > 0)
+            {
+                await _store.StoreBatchAsync(batch, context.CancellationToken);
+                await _processor.ProcessAsync(batch, context.CancellationToken);
+            }
             await _aggregator.PublishBatchAsync(batch, context.CancellationToken);
             _logger.LogInformation(
                 "Manual scan triggered by {Peer}. NetworksFound={NetworksFound}, DurationMs={DurationMs}",

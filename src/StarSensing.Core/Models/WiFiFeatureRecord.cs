@@ -19,4 +19,10 @@ public sealed class WiFiFeatureRecord
     public double ZScore { get; set; }
     public bool IsAnomaly { get; set; }
     public double MotionConfidence { get; set; }
+    public bool IsFresh { get; set; } = true;
+    public double EffectiveSampleRateHz { get; set; }
+    public bool FrequencyAvailable { get; set; }
+    public double BaselineRssi { get; set; }
+    public string DisturbanceLabel { get; set; } = "STABLE";
+    public double AttenuationScore { get; set; }
 }

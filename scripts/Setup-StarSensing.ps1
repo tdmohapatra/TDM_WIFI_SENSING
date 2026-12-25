@@ -48,8 +48,8 @@ function Get-EnvDefault([string]$Key, [string]$Default) {
 
 $ModelsDir    = Join-Path $PyPath (Get-EnvDefault "PYTHON_MODELS_DIR" "models")
 $InstallPwd   = Get-EnvDefault "SETUP_INSTALL_PASSWORD" "7787"
-$EngineSdk    = [int](Get-EnvDefault "DOTNET_ENGINE_SDK_MAJOR" "8")
-$DashSdk      = [int](Get-EnvDefault "DOTNET_DASHBOARD_SDK_MAJOR" "9")
+$EngineSdk    = [int](Get-EnvDefault "DOTNET_ENGINE_SDK_MAJOR" "10")
+$DashSdk      = [int](Get-EnvDefault "DOTNET_DASHBOARD_SDK_MAJOR" "10")
 $PyMinMajor   = [int](Get-EnvDefault "PYTHON_MIN_MAJOR" "3")
 $PyMinMinor   = [int](Get-EnvDefault "PYTHON_MIN_MINOR" "10")
 $SqlCs        = $env:SQL_CONNECTION_STRING
@@ -64,13 +64,13 @@ function Invoke-ApplyFixes {
     Write-Head "Applying fixes"
 
     if (-not (Test-DotNetSdk -Major $EngineSdk)) {
-        $id = Get-EnvDefault "WINGET_DOTNET8" "Microsoft.DotNet.SDK.8"
-        try { Install-WingetPackage $id ".NET SDK 8" } catch { Write-Host "  [ERROR] $_" -ForegroundColor Red }
+        $id = Get-EnvDefault "WINGET_DOTNET10" "Microsoft.DotNet.SDK.10"
+        try { Install-WingetPackage $id ".NET SDK $EngineSdk" } catch { Write-Host "  [ERROR] $_" -ForegroundColor Red }
     }
 
-    if (-not (Test-DotNetSdk -Major $DashSdk)) {
-        $id9 = Get-EnvDefault "WINGET_DOTNET9" "Microsoft.DotNet.SDK.9"
-        try { Install-WingetPackage $id9 ".NET SDK 9" } catch { Write-Host "  [ERROR] $_" -ForegroundColor Red }
+    if (($DashSdk -ne $EngineSdk) -and -not (Test-DotNetSdk -Major $DashSdk)) {
+        $idDash = Get-EnvDefault "WINGET_DOTNET10" "Microsoft.DotNet.SDK.10"
+        try { Install-WingetPackage $idDash ".NET SDK $DashSdk" } catch { Write-Host "  [ERROR] $_" -ForegroundColor Red }
     }
 
     $pyOk, $null = Test-PythonVersion

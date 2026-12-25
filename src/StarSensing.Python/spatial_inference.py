@@ -1,3 +1,7 @@
+"""Probabilistic spatial zone inference with temporal smoothing and uncertainty flags."""
+
+from __future__ import annotations
+
 from zone_cluster import ZoneClusterer
 from zone_predictor import ZonePredictor
 
@@ -6,21 +10,54 @@ class SpatialInferencer:
     def __init__(self, models_dir: str = "models"):
         self._clusterer = ZoneClusterer(max_zones=4)
         self._zone_model = ZonePredictor(models_dir)
+        self._zone_history: dict[str, dict] = {}
 
-    def infer_spatial(self, processed_signals, positions: dict | None = None):
-        zones = self._zone_model.predict(processed_signals, positions)
+    def health_status(self) -> str:
+        return self._zone_model.health_status()
+
+    def infer_spatial(
+        self,
+        processed_signals: list[dict],
+        positions: dict[str, tuple[float, float]] | None = None,
+        calibrated_bssids: set[str] | None = None,
+    ) -> dict:
+        if not processed_signals:
+            return {
+                "occupancy_confidence": 0.0,
+                "zones": [],
+                "location_status": "LOCATION UNCERTAIN",
+            }
+
+        zones = self._zone_model.predict(processed_signals, positions, calibrated_bssids)
         if not zones:
-            zones = self._clusterer.infer_zones(processed_signals, positions)
+            zones = self._clusterer.infer_zones(processed_signals, positions, calibrated_bssids)
         elif len(zones) < 2 and len(processed_signals) >= 4:
-            # Blend ML primary zone with cluster detail when only one weak zone predicted.
-            clustered = self._clusterer.infer_zones(processed_signals, positions)
+            clustered = self._clusterer.infer_zones(processed_signals, positions, calibrated_bssids)
             if clustered and clustered[0]["occupancy_confidence"] > zones[0]["occupancy_confidence"]:
                 zones = clustered
 
-        occupancy = 0.0
-        if zones:
-            occupancy = max(z["occupancy_confidence"] for z in zones)
+        # Smooth confidence over time per zone ID to reduce flickering.
+        smoothed_zones = []
+        for z in zones:
+            zid = z["zone_id"]
+            prev = self._zone_history.get(zid)
+            if prev is not None:
+                z["motion_confidence"] = float(0.65 * z["motion_confidence"] + 0.35 * prev["motion_confidence"])
+                z["occupancy_confidence"] = float(0.65 * z["occupancy_confidence"] + 0.35 * prev["occupancy_confidence"])
+            self._zone_history[zid] = {
+                "motion_confidence": z["motion_confidence"],
+                "occupancy_confidence": z["occupancy_confidence"],
+            }
+            smoothed_zones.append(z)
+
+        occupancy = max((z["occupancy_confidence"] for z in smoothed_zones), default=0.0)
+        any_confident = any(not z.get("is_uncertain", True) for z in smoothed_zones)
+        location_status = "OK" if any_confident else "LOCATION UNCERTAIN"
         return {
             "occupancy_confidence": float(occupancy),
-            "zones": zones,
+            "zones": smoothed_zones,
+            "location_status": location_status,
         }
+
+    def reset(self) -> None:
+        self._zone_history.clear()

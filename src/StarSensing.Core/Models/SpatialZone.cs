@@ -35,6 +35,21 @@ public sealed class SpatialZone
 
     /// <summary>Color for visualization (hex string).</summary>
     public string Color { get; set; } = "#00FF88";
+
+    /// <summary>Spatial localization uncertainty (0 = well-supported, 1 = highly uncertain).</summary>
+    public double Uncertainty { get; set; } = 1.0;
+
+    /// <summary>True when spatial evidence is insufficient ("LOCATION UNCERTAIN").</summary>
+    public bool IsUncertain { get; set; } = true;
+
+    /// <summary>Conservative zone status label.</summary>
+    public string StatusLabel { get; set; } = "LOCATION UNCERTAIN";
+
+    /// <summary>Relative activity intensity (0..1).</summary>
+    public double Intensity { get; set; }
+
+    /// <summary>Number of AP observations supporting this zone.</summary>
+    public int SupportingApCount { get; set; }
 }
 
 /// <summary>

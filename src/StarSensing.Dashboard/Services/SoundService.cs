@@ -9,8 +9,11 @@ namespace StarSensing.Dashboard.Services;
 /// </summary>
 public static class SoundService
 {
-    /// <summary>Master on/off switch bound to the toolbar toggle.</summary>
+    /// <summary>Master on/off switch for optional RF alert chimes.</summary>
     public static bool Enabled { get; set; } = true;
+
+    /// <summary>Button-click audio is disabled by default to avoid UI fatigue.</summary>
+    public static bool ClicksEnabled { get; set; } = false;
 
     private const int SampleRate = 44100;
 
@@ -19,7 +22,7 @@ public static class SoundService
     private static readonly byte[] AlertWav = BuildTone(300, 220, 0.35, 0.0);
     private static readonly byte[] ConnectWav = BuildChord(new[] { (523, 80), (784, 90), (1047, 120) }, 0.30);
 
-    public static void Click() => Play(ClickWav);
+    public static void Click() { if (ClicksEnabled) Play(ClickWav); }
     public static void NewSignal() => Play(NewSignalWav);
     public static void Connected() => Play(ConnectWav);
     public static void Alert() => Play(AlertWav);

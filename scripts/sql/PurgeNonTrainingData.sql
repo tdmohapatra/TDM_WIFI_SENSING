@@ -55,6 +55,11 @@ BEGIN
             CAST(COUNT_BIG(*) * 80 / 1048576.0 AS DECIMAL(18,2))
         FROM dbo.Environment_Batches WITH (NOLOCK);
 
+    IF OBJECT_ID(N'dbo.Rf_Disturbances', N'U') IS NOT NULL
+        INSERT @stats SELECT N'Rf_Disturbances', COUNT_BIG(*),
+            CAST(COUNT_BIG(*) * 140 / 1048576.0 AS DECIMAL(18,2))
+        FROM dbo.Rf_Disturbances WITH (NOLOCK);
+
     IF OBJECT_ID(N'dbo.RouterBearings', N'U') IS NOT NULL
         INSERT @stats SELECT N'RouterBearings', COUNT_BIG(*),
             CAST(COUNT_BIG(*) * 64 / 1048576.0 AS DECIMAL(18,2))
@@ -150,6 +155,16 @@ BEGIN
         DELETE TOP (@BatchSize) FROM dbo.Environment_Batches WHERE TimestampMs < @replayCutoff;
         SET @batch = @@ROWCOUNT;
         SET @delEnvBatches += @batch;
+    END
+
+    IF OBJECT_ID(N'dbo.Rf_Disturbances', N'U') IS NOT NULL
+    BEGIN
+        SET @batch = @BatchSize;
+        WHILE @batch = @BatchSize
+        BEGIN
+            DELETE TOP (@BatchSize) FROM dbo.Rf_Disturbances WHERE TimestampMs < @replayCutoff;
+            SET @batch = @@ROWCOUNT;
+        END
     END
 
     /* Training tables — longer retention */

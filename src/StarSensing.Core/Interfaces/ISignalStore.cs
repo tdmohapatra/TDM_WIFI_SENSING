@@ -61,4 +61,7 @@ public interface ISignalStore
 
     /// <summary>Persists batch-level environment metrics (motion, LSTM, CNN, classification).</summary>
     Task StoreEnvironmentBatchAsync(EnvironmentBatchRecord batch, CancellationToken ct = default);
+
+    /// <summary>Persists RF disturbance / possible obstacle-change observations.</summary>
+    Task StoreDisturbancesAsync(string batchId, long timestampMs, IReadOnlyList<RfDisturbance> disturbances, CancellationToken ct = default);
 }

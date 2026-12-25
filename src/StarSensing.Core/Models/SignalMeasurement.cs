@@ -35,6 +35,18 @@ public sealed class SignalMeasurement
 
     /// <summary>Variance over recent window (set by signal processor).</summary>
     public double? Variance { get; set; }
+
+    /// <summary>True when repeated from driver cache rather than a fresh RF scan.</summary>
+    public bool IsDuplicate { get; set; }
+
+    /// <summary>True when this measurement represents a fresh RF observation.</summary>
+    public bool IsFresh => !IsDuplicate;
+
+    /// <summary>Monotonic fresh-scan sequence identifier.</summary>
+    public long ScanSequence { get; set; }
+
+    /// <summary>Age in milliseconds since the last fresh observation for this BSSID.</summary>
+    public long SampleAgeMs { get; set; }
 }
 
 /// <summary>
@@ -54,6 +66,18 @@ public sealed class ScanBatch
     /// <summary>Scan duration in milliseconds.</summary>
     public int ScanDurationMs { get; set; }
 
+    /// <summary>Monotonic scan sequence number.</summary>
+    public long ScanSequence { get; set; }
+
+    /// <summary>Measured effective fresh sampling rate in Hz (0 if insufficient data).</summary>
+    public double EffectiveSampleRateHz { get; set; }
+
     /// <summary>Number of networks detected.</summary>
     public int NetworkCount => Measurements.Count;
+
+    /// <summary>Number of fresh (non-duplicate) measurements in this batch.</summary>
+    public int FreshCount => Measurements.Count(m => !m.IsDuplicate);
+
+    /// <summary>Number of cached duplicate measurements in this batch.</summary>
+    public int DuplicateCount => Measurements.Count(m => m.IsDuplicate);
 }

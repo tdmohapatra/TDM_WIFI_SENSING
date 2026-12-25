@@ -50,8 +50,11 @@ def build_router_positions(
     """Map BSSID → normalized (x, y) using calibrated or estimated bearing + RSSI distance."""
     positions: dict[str, tuple[float, float]] = {}
     for bssid, rssi in rssi_by_bssid.items():
-        bearing = bearings.get(bssid.upper()) or bearings.get(bssid)
-        if bearing is None:
+        if bssid.upper() in bearings:
+            bearing = bearings[bssid.upper()]
+        elif bssid in bearings:
+            bearing = bearings[bssid]
+        else:
             bearing = stable_hash_bearing(bssid)
         dist = rssi_to_distance_m(float(rssi))
         positions[bssid] = meters_to_normalized(bearing, dist, map_radius_m)

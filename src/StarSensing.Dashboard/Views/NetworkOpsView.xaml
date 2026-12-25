@@ -4,236 +4,204 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
+             Background="{StaticResource BgBrush}"
              d:DesignHeight="700" d:DesignWidth="1200">
-    <Grid Margin="10">
+    <Grid Margin="12,10,12,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{StaticResource PanelBgBrush}" CornerRadius="8"
-                BorderBrush="#243064" BorderThickness="1" Padding="12" Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="12,10" Margin="0,0,0,8">
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Scan" Command="{Binding ScanCommand}" Style="{StaticResource AccentButton}" Padding="14,5" Margin="0,0,6,0"/>
+                    <Button Content="Refresh Profiles" Command="{Binding RefreshProfilesCommand}" Padding="12,5" Margin="0,0,6,0"/>
+                    <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Style="{StaticResource DangerButton}" Padding="12,5"/>
+                </WrapPanel>
                 <StackPanel>
-                    <TextBlock Text="WI-FI CONNECT &amp; PROFILES" FontSize="16" FontWeight="Bold"
+                    <TextBlock Text="OPERATIONS · WI-FI CONNECT &amp; PROFILES" FontSize="16" FontWeight="Bold"
                                Foreground="{StaticResource NeonCyanBrush}"/>
-                    <TextBlock Text="{Binding CurrentConnection}" FontSize="12" Margin="0,2,0,0" Foreground="#43e3a0"/>
-                    <TextBlock Text="{Binding StatusText}" FontSize="11" Margin="0,4,0,0"
-                               Foreground="{StaticResource WarningAmberBrush}"/>
+                    <TextBlock FontSize="11" FontFamily="{StaticResource MonoFont}" Margin="0,3,0,0">
+                        <Run Text="{Binding CurrentConnection}" Foreground="{StaticResource SuccessGreenBrush}"/>
+                        <Run Text="  ·  " Foreground="{StaticResource TextMutedBrush}"/>
+                        <Run Text="{Binding StatusText}" Foreground="{StaticResource WarningAmberBrush}"/>
+                    </TextBlock>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="Scan" Command="{Binding ScanCommand}" Padding="14,5" Margin="0,0,6,0"
-                            Background="#1a2050" Foreground="{StaticResource NeonCyanBrush}"
-                            BorderBrush="#2a3060" BorderThickness="1" Cursor="Hand"/>
-                    <Button Content="Refresh Profiles" Command="{Binding RefreshProfilesCommand}" Padding="14,5"
-                            Background="#1a2050" Foreground="{StaticResource TextPrimaryBrush}"
-                            BorderBrush="#2a3060" BorderThickness="1" Cursor="Hand"/>
-                    <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Padding="14,5" Margin="6,0,0,0"
-                            Background="#3a1414" Foreground="#ef6a6a"
-                            BorderBrush="#5a1f1f" BorderThickness="1" Cursor="Hand"/>
-                </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
-        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0"
-                    SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
             <!-- Scan & Connect -->
-            <TabItem Header="Scan &amp; Connect" Foreground="{StaticResource TextPrimaryBrush}">
-                <Grid Margin="0,8,0,0">
+            <TabItem Header="Scan &amp; Connect">
+                <Grid Margin="0,6,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.4*"/>
+                        <ColumnDefinition Width="1.45*"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Background="{StaticResource PanelBgBrush}" CornerRadius="8"
-                            BorderBrush="#243064" BorderThickness="1" Margin="0,0,6,0">
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,6,0" Padding="4">
                         <ListView ItemsSource="{Binding AvailableNetworks}"
                                   SelectedItem="{Binding SelectedNetwork, Mode=TwoWay}"
-                                  Background="#10173a" BorderThickness="0" Margin="8">
+                                  BorderThickness="0">
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn Header="SSID" Width="160" DisplayMemberBinding="{Binding Ssid}"/>
-                                    <GridViewColumn Header="Signal" Width="120">
+                                    <GridViewColumn Header="SSID" Width="190" DisplayMemberBinding="{Binding Ssid}"/>
+                                    <GridViewColumn Header="Signal" Width="125">
                                         <GridViewColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Grid Width="100" Height="14" VerticalAlignment="Center">
-                                                    <Border Background="#1e2545" CornerRadius="2"/>
-                                                    <Border Background="#43e3a0" CornerRadius="2" HorizontalAlignment="Left"
-                                                            Width="{Binding SignalBarWidth}"/>
-                                                    <TextBlock Text="{Binding Signal}" FontSize="9"
+                                                <Grid Width="104" Height="16" VerticalAlignment="Center">
+                                                    <Border Background="#162038" CornerRadius="3"/>
+                                                    <Border Background="{StaticResource SuccessGreenBrush}" CornerRadius="3"
+                                                            HorizontalAlignment="Left" Width="{Binding SignalBarWidth}"/>
+                                                    <TextBlock Text="{Binding Signal}" FontSize="10" FontWeight="SemiBold"
+                                                               FontFamily="{StaticResource MonoFont}"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                               Foreground="White"/>
+                                                               Foreground="#070B14"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </GridViewColumn.CellTemplate>
                                     </GridViewColumn>
-                                    <GridViewColumn Header="BSSID" Width="130" DisplayMemberBinding="{Binding Bssid}"/>
-                                    <GridViewColumn Header="Ch" Width="40" DisplayMemberBinding="{Binding Channel}"/>
-                                    <GridViewColumn Header="Security" Width="140" DisplayMemberBinding="{Binding SecurityText}"/>
+                                    <GridViewColumn Header="BSSID" Width="135" DisplayMemberBinding="{Binding Bssid}"/>
+                                    <GridViewColumn Header="Ch" Width="46" DisplayMemberBinding="{Binding Channel}"/>
+                                    <GridViewColumn Header="Security" Width="145" DisplayMemberBinding="{Binding SecurityText}"/>
                                 </GridView>
                             </ListView.View>
                         </ListView>
                     </Border>
 
-                    <Border Grid.Column="1" Background="{StaticResource PanelBgBrush}" CornerRadius="8"
-                            BorderBrush="#243064" BorderThickness="1" Margin="6,0,0,0" Padding="14">
+                    <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="6,0,0,0" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Connect to selected network" FontWeight="Bold"
-                                       Foreground="{StaticResource NeonCyanBrush}" FontSize="14"/>
-                            <TextBlock Margin="0,8,0,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11">
+                            <TextBlock Text="CONNECT TO NETWORK" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{StaticResource NeonCyanBrush}"/>
+                            <TextBlock Margin="0,10,0,0" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">
                                 <Run Text="SSID: "/>
-                                <Run Text="{Binding SelectedNetwork.Ssid, Mode=OneWay, TargetNullValue='—'}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <Run Text="{Binding SelectedNetwork.Ssid, Mode=OneWay, TargetNullValue='Select a network'}"
+                                     Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"/>
                             </TextBlock>
-                            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11">
+                            <TextBlock Margin="0,4,0,0" FontSize="11" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}">
                                 <Run Text="BSSID: "/>
                                 <Run Text="{Binding SelectedNetwork.Bssid, Mode=OneWay, TargetNullValue='—'}"/>
                             </TextBlock>
-                            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11">
+                            <TextBlock Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}">
                                 <Run Text="Security: "/>
                                 <Run Text="{Binding SelectedNetwork.SecurityText, Mode=OneWay, TargetNullValue='—'}"/>
                             </TextBlock>
 
-                            <TextBlock Text="Password" FontSize="11" Margin="0,14,0,4"
+                            <TextBlock Text="Password" FontSize="11" Margin="0,16,0,5"
                                        Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <PasswordBox Name="PasswordBox" Height="30"
-                                         Background="#10173a" BorderBrush="#2a3060"
-                                         Foreground="{StaticResource TextPrimaryBrush}"
-                                         PasswordChanged="PasswordBox_PasswordChanged"/>
+                            <PasswordBox Name="PasswordBox" Height="32" PasswordChanged="PasswordBox_PasswordChanged"/>
 
-                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <WrapPanel Margin="0,14,0,0">
                                 <Button Content="Connect" Command="{Binding ConnectCommand}"
-                                        Padding="18,6" Background="#143a2e" Foreground="#43e3a0"
-                                        BorderBrush="#1f5a47" BorderThickness="1" Cursor="Hand"/>
-                                <Button Content="Load saved password" Command="{Binding UseSelectedNetworkPasswordFromProfileCommand}"
-                                        Padding="12,6" Margin="8,0,0,0" Background="#1a2050"
-                                        Foreground="{StaticResource NeonCyanBrush}"
-                                        BorderBrush="#2a3060" BorderThickness="1" Cursor="Hand" FontSize="11"/>
-                            </StackPanel>
+                                        Style="{StaticResource SuccessButton}" Padding="18,6" Margin="0,0,8,0"/>
+                                <Button Content="Load Saved Password" Command="{Binding UseSelectedNetworkPasswordFromProfileCommand}"
+                                        Style="{StaticResource AccentButton}" Padding="12,6"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
             </TabItem>
 
             <!-- Saved Profiles -->
-            <TabItem Header="Saved Profiles &amp; Passwords" Foreground="{StaticResource TextPrimaryBrush}">
-                <Grid Margin="0,8,0,0">
+            <TabItem Header="Saved Profiles &amp; Passwords">
+                <Grid Margin="0,6,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="1.2*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Background="{StaticResource PanelBgBrush}" CornerRadius="8"
-                            BorderBrush="#243064" BorderThickness="1" Margin="0,0,6,0">
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,6,0" Padding="4">
                         <ListView ItemsSource="{Binding SavedProfiles}"
                                   SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
-                                  Background="#10173a" BorderThickness="0" Margin="8">
+                                  BorderThickness="0">
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn Header="Profile name (SSID)" Width="280" DisplayMemberBinding="{Binding Name}"/>
-                                    <GridViewColumn Header="Key loaded" Width="80" DisplayMemberBinding="{Binding PasswordLoaded}"/>
+                                    <GridViewColumn Header="Profile Name (SSID)" Width="280" DisplayMemberBinding="{Binding Name}"/>
+                                    <GridViewColumn Header="Key Loaded" Width="90" DisplayMemberBinding="{Binding PasswordLoaded}"/>
                                 </GridView>
                             </ListView.View>
                         </ListView>
                     </Border>
 
-                    <Border Grid.Column="1" Background="{StaticResource PanelBgBrush}" CornerRadius="8"
-                            BorderBrush="#243064" BorderThickness="1" Margin="6,0,0,0" Padding="14">
+                    <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="6,0,0,0" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Saved profile details" FontWeight="Bold"
-                                       Foreground="{StaticResource NeonCyanBrush}" FontSize="14"/>
-                            <TextBlock Margin="0,10,0,0" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}">
+                            <TextBlock Text="SAVED PROFILE DETAILS" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{StaticResource NeonCyanBrush}"/>
+                            <TextBlock Margin="0,10,0,0" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}">
                                 <Run Text="Profile: "/>
                                 <Run Text="{Binding SelectedProfile.Name, Mode=OneWay, TargetNullValue='Select a profile'}" FontWeight="SemiBold"/>
                             </TextBlock>
-                            <TextBlock Margin="0,6,0,0" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}">
+                            <TextBlock Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}">
                                 <Run Text="Auth: "/>
-                                <Run Text="{Binding SelectedProfile.Authentication, Mode=OneWay}"/>
+                                <Run Text="{Binding SelectedProfile.Authentication, Mode=OneWay, TargetNullValue='—'}"/>
                             </TextBlock>
 
-                            <Border Background="#070a1c" CornerRadius="4" Padding="10" Margin="0,14,0,0"
-                                    BorderBrush="#2a3060" BorderThickness="1">
+                            <Border Background="#0A1120" CornerRadius="6" Padding="12" Margin="0,14,0,0"
+                                    BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="Wi-Fi Password (Key Content)" FontSize="11"
+                                    <TextBlock Text="Wi-Fi Key Content (hidden by default)" FontSize="11"
                                                Foreground="{StaticResource WarningAmberBrush}"/>
                                     <TextBlock Text="{Binding SelectedProfile.PasswordDisplay, Mode=OneWay}"
-                                               FontFamily="Consolas" FontSize="14" Margin="0,6,0,0"
-                                               Foreground="#43e3a0" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Requires Windows user context that saved the profile. Enterprise/certificate profiles may not expose a key."
-                                               FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
+                                               FontFamily="{StaticResource MonoFont}" FontSize="15" Margin="0,8,0,0"
+                                               Foreground="{StaticResource SuccessGreenBrush}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Requires the same Windows user context that saved the profile. Enterprise/certificate profiles do not expose a key."
+                                               FontSize="10" Foreground="{StaticResource TextMutedBrush}"
                                                TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 </StackPanel>
                             </Border>
 
-                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                <Button Content="Show password" Command="{Binding ShowProfilePasswordCommand}"
-                                        Padding="14,6" Background="#143a2e" Foreground="#43e3a0"
-                                        BorderBrush="#1f5a47" BorderThickness="1" Cursor="Hand"/>
-                                <Button Content="Toggle visibility" Command="{Binding TogglePasswordVisibilityCommand}"
-                                        Padding="12,6" Margin="8,0,0,0" Background="#1a2050"
-                                        Foreground="{StaticResource TextPrimaryBrush}"
-                                        BorderBrush="#2a3060" BorderThickness="1" Cursor="Hand"/>
-                                <Button Content="Connect" Command="{Binding ConnectFromProfileCommand}"
-                                        Padding="14,6" Margin="8,0,0,0" Background="#1a2050"
-                                        Foreground="{StaticResource NeonCyanBrush}"
-                                        BorderBrush="#2a3060" BorderThickness="1" Cursor="Hand"/>
-                            </StackPanel>
+                            <WrapPanel Margin="0,14,0,0">
+                                <Button Content="Show Key" Command="{Binding ShowProfilePasswordCommand}" Style="{StaticResource SuccessButton}" Margin="0,0,6,0"/>
+                                <Button Content="Hide / Toggle" Command="{Binding TogglePasswordVisibilityCommand}" Margin="0,0,6,0"/>
+                                <Button Content="Copy Key" Command="{Binding CopyProfilePasswordCommand}" Margin="0,0,6,0"/>
+                                <Button Content="Connect" Command="{Binding ConnectFromProfileCommand}" Style="{StaticResource AccentButton}"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
             </TabItem>
 
-            <!-- Console -->
-            <TabItem Header="Network Tools" Foreground="{StaticResource TextPrimaryBrush}">
-                <Border Background="{StaticResource PanelBgBrush}" CornerRadius="8"
-                        BorderBrush="#243064" BorderThickness="1" Margin="0,8,0,0" Padding="12">
+            <!-- Network Tools -->
+            <TabItem Header="Network Tools">
+                <Border Style="{StaticResource CardBorder}" Margin="0,6,0,0" Padding="12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <WrapPanel Grid.Row="0">
-                            <WrapPanel.Resources>
-                                <Style TargetType="Button">
-                                    <Setter Property="Padding" Value="10,5"/>
-                                    <Setter Property="Margin" Value="0,0,6,6"/>
-                                    <Setter Property="Background" Value="#1a2050"/>
-                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                    <Setter Property="BorderBrush" Value="#2a3060"/>
-                                    <Setter Property="BorderThickness" Value="1"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Setter Property="FontSize" Value="11"/>
-                                </Style>
-                            </WrapPanel.Resources>
-                            <Button Content="WLAN Interfaces" Command="{Binding ShowInterfacesCommand}"/>
-                            <Button Content="Scan Networks" Command="{Binding ShowNetworksCommand}"/>
-                            <Button Content="Saved Profiles" Command="{Binding ShowProfilesCommand}"/>
-                            <Button Content="WLAN Drivers" Command="{Binding ShowDriversCommand}"/>
-                            <Button Content="ipconfig /all" Command="{Binding IpConfigCommand}"/>
-                            <Button Content="Flush DNS" Command="{Binding FlushDnsCommand}"/>
+
+                        <WrapPanel Grid.Row="0" Margin="0,0,0,6">
+                            <Button Content="WLAN Interfaces" Command="{Binding ShowInterfacesCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Scan Networks" Command="{Binding ShowNetworksCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Saved Profiles" Command="{Binding ShowProfilesCommand}" Margin="0,0,6,6"/>
+                            <Button Content="WLAN Drivers" Command="{Binding ShowDriversCommand}" Margin="0,0,6,6"/>
+                            <Button Content="ipconfig /all" Command="{Binding IpConfigCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Flush DNS" Command="{Binding FlushDnsCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Copy Output" Command="{Binding CopyCommandOutputCommand}" Style="{StaticResource AccentButton}" Margin="0,0,6,6"/>
                         </WrapPanel>
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,2,0,8">
-                            <TextBlock Text="Ping" VerticalAlignment="Center"
-                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
-                            <TextBox Width="160" Height="26" VerticalContentAlignment="Center" Padding="6,0"
-                                     Text="{Binding PingTarget, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="#10173a" BorderBrush="#2a3060"
-                                     Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <Button Content="Ping" Command="{Binding PingCommand}" Padding="14,4" Margin="8,0,0,0"
-                                    Background="#1a2050" Foreground="{StaticResource NeonCyanBrush}"
-                                    BorderBrush="#2a3060" BorderThickness="1" Cursor="Hand"/>
+
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="Ping target" VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" FontSize="11"/>
+                            <TextBox Width="200" Height="28" VerticalContentAlignment="Center"
+                                     Text="{Binding PingTarget, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Return" Command="{Binding PingCommand}"/>
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <Button Content="Ping" Command="{Binding PingCommand}" Style="{StaticResource SuccessButton}"
+                                    Padding="16,4" Margin="8,0,0,0"/>
                         </StackPanel>
-                        <Border Grid.Row="2" Background="#070a1c" CornerRadius="6"
-                                BorderBrush="#1e2545" BorderThickness="1">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="8">
+
+                        <Border Grid.Row="2" Background="#060A13" CornerRadius="6"
+                                BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="10">
                                 <TextBox Text="{Binding CommandOutput, Mode=OneWay}" IsReadOnly="True"
                                          BorderThickness="0" Background="Transparent"
-                                         FontFamily="Consolas" FontSize="12"
-                                         Foreground="#9fe8c8" TextWrapping="NoWrap"/>
+                                         FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                         Foreground="#9FE8C8" TextWrapping="NoWrap"/>
                             </ScrollViewer>
                         </Border>
                     </Grid>

@@ -55,6 +55,30 @@ public sealed class ProcessedSignal
 
     /// <summary>FFT frequency bins (Hz).</summary>
     public double[] FftFrequencies { get; set; } = Array.Empty<double>();
+
+    /// <summary>True when processed from a fresh (non-duplicate) scan sample.</summary>
+    public bool IsFresh { get; set; } = true;
+
+    /// <summary>Measured per-BSSID effective sampling rate in Hz.</summary>
+    public double EffectiveSampleRateHz { get; set; }
+
+    /// <summary>True only when sampling rate supports frequency-domain analysis.</summary>
+    public bool FrequencyAvailable { get; set; }
+
+    /// <summary>Adaptive quiet-period baseline RSSI (dBm).</summary>
+    public double BaselineRssi { get; set; }
+
+    /// <summary>Delta relative to baseline RSSI (dBm; negative = attenuation).</summary>
+    public double BaselineDelta { get; set; }
+
+    /// <summary>Estimated quiet-period noise-floor variance (dBm^2).</summary>
+    public double NoiseFloorVar { get; set; }
+
+    /// <summary>Conservative RF disturbance label.</summary>
+    public string DisturbanceLabel { get; set; } = "STABLE";
+
+    /// <summary>Persistent attenuation score (0..1).</summary>
+    public double AttenuationScore { get; set; }
 }
 
 /// <summary>
@@ -94,6 +118,36 @@ public sealed class EnvironmentState
 
     /// <summary>CNN spatial heatmap activity score (0.0 to 1.0).</summary>
     public double CnnActivityScore { get; set; }
+
+    /// <summary>Measured effective fresh sampling rate in Hz.</summary>
+    public double EffectiveSampleRateHz { get; set; }
+
+    /// <summary>Fresh AP observations in the processed batch.</summary>
+    public int FreshApCount { get; set; }
+
+    /// <summary>Cached duplicate AP observations in the processed batch.</summary>
+    public int DuplicateApCount { get; set; }
+
+    /// <summary>True only when effective sampling rate supports frequency-domain motion features.</summary>
+    public bool FrequencyAnalysisAvailable { get; set; }
+
+    /// <summary>ML model health summary string.</summary>
+    public string ModelHealth { get; set; } = string.Empty;
+
+    /// <summary>Model / pipeline version identifier.</summary>
+    public string ModelVersion { get; set; } = string.Empty;
+
+    /// <summary>Hysteresis-stabilized active motion flag.</summary>
+    public bool MotionActive { get; set; }
+
+    /// <summary>Spatial localization status ("OK" or "LOCATION UNCERTAIN").</summary>
+    public string LocationStatus { get; set; } = "LOCATION UNCERTAIN";
+
+    /// <summary>Processing source ("Python" or "Fallback").</summary>
+    public string Source { get; set; } = "Fallback";
+
+    /// <summary>Detected RF disturbance and possible obstacle-change records.</summary>
+    public List<RfDisturbance> Disturbances { get; set; } = new();
 }
 
 /// <summary>

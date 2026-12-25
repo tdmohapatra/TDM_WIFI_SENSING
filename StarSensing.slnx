@@ -4,4 +4,7 @@
     <Project Path="src/StarSensing.Dashboard/StarSensing.Dashboard.csproj" />
     <Project Path="src/StarSensing.Engine/StarSensing.Engine.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StarSensing.Tests/StarSensing.Tests.csproj" />
+  </Folder>
 </Solution>

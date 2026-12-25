@@ -60,13 +60,18 @@ public partial class NetworkFilterManager : ObservableObject
             net.SetBearing(SelectableNetwork.EstimateBearingFromBssid(net.Bssid), "estimated");
     }
 
-    public void UpdateNetwork(string bssid, string ssid, int rssi, int channel = 0, string band = "", int signalQuality = 0, int frequencyKhz = 0)
+    public void UpdateNetwork(string bssid, string ssid, int rssi, int channel = 0, string band = "", int signalQuality = 0, int frequencyKhz = 0, bool isFresh = true, long sampleAgeMs = 0)
     {
         var net = GetOrCreateNetwork(bssid, ssid);
         var now = DateTimeOffset.UtcNow;
 
         net.LatestRssi = rssi;
-        net.LastSeen = now;
+        net.IsFresh = isFresh;
+        net.SampleAgeMs = sampleAgeMs;
+        if (isFresh)
+            net.LastSeen = now;
+        else if (net.LastSeen == null)
+            net.LastSeen = now;
         if (net.FirstSeen == null)
             net.FirstSeen = now;
 
@@ -88,7 +93,7 @@ public partial class NetworkFilterManager : ObservableObject
             net.MinRssiDbm = rssi;
             net.MaxRssiDbm = rssi;
         }
-        else
+        else if (isFresh)
         {
             net.SampleCount += 1;
             net.MinRssiDbm = Math.Min(net.MinRssiDbm, rssi);
@@ -132,7 +137,12 @@ public partial class NetworkFilterManager : ObservableObject
         net.CrossCorrelation = msg.CrossCorrelation;
         net.MotionConfidence = msg.MotionConfidence > 0 ? msg.MotionConfidence : Math.Min(1.0, msg.Variance / 6.0);
         net.IsAnomaly = msg.IsAnomaly;
-        net.LastSeen = DateTimeOffset.UtcNow;
+        net.IsFresh = msg.IsFresh;
+        net.BaselineRssi = msg.BaselineRssi;
+        net.EffectiveSampleRateHz = msg.EffectiveSampleRateHz;
+        net.DisturbanceLabel = string.IsNullOrWhiteSpace(msg.DisturbanceLabel) ? "STABLE" : msg.DisturbanceLabel;
+        if (msg.IsFresh)
+            net.LastSeen = DateTimeOffset.UtcNow;
     }
 
     private SelectableNetwork GetOrCreateNetwork(string bssid, string ssid)

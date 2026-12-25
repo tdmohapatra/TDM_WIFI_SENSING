@@ -5,14 +5,19 @@ using StarSensing.Core.Protos;
 
 namespace StarSensing.Dashboard.Services;
 
-/// <summary>Single shared gRPC environment stream — updates network ML metrics for all tabs.</summary>
-public sealed class EnvironmentStreamService
+/// <summary>Single shared gRPC environment stream with automatic reconnection backoff.</summary>
+public sealed class EnvironmentStreamService : IDisposable
 {
     private readonly NetworkFilterManager _filter;
     private CancellationTokenSource? _cts;
     private int _intervalMs = 100;
+    private bool _isConnected;
 
     public event Action<EnvironmentStateMsg>? StateReceived;
+    public event Action<bool>? ConnectionChanged;
+
+    public bool IsConnected => _isConnected;
+    public EnvironmentStateMsg? LatestState { get; private set; }
 
     public EnvironmentStreamService(NetworkFilterManager filter) => _filter = filter;
 
@@ -20,33 +25,81 @@ public sealed class EnvironmentStreamService
 
     public void Start(GrpcClientService grpc)
     {
-        _cts?.Cancel();
+        Stop();
         _cts = new CancellationTokenSource();
-        _ = RunAsync(grpc, _cts.Token);
+        _ = RunWithReconnectAsync(grpc, _cts.Token);
     }
 
-    public void Stop() => _cts?.Cancel();
-
-    private async Task RunAsync(GrpcClientService grpc, CancellationToken ct)
+    public void Stop()
     {
-        if (grpc.Client == null) return;
-        try
-        {
-            var call = grpc.Client.StreamEnvironmentState(
-                new StreamRequest { MinIntervalMs = _intervalMs },
-                cancellationToken: ct);
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+    }
 
-            await foreach (var state in call.ResponseStream.ReadAllAsync(ct))
+    private void SetConnected(bool connected)
+    {
+        if (_isConnected == connected) return;
+        _isConnected = connected;
+        ConnectionChanged?.Invoke(connected);
+    }
+
+    private async Task RunWithReconnectAsync(GrpcClientService grpc, CancellationToken ct)
+    {
+        int backoffSec = 1;
+        while (!ct.IsCancellationRequested)
+        {
+            if (grpc.Client == null)
             {
-                Application.Current.Dispatcher.BeginInvoke(() =>
+                SetConnected(false);
+                try { await Task.Delay(TimeSpan.FromSeconds(backoffSec), ct); }
+                catch (OperationCanceledException) { break; }
+                backoffSec = Math.Min(10, backoffSec * 2);
+                continue;
+            }
+
+            try
+            {
+                using var call = grpc.Client.StreamEnvironmentState(
+                    new StreamRequest { MinIntervalMs = _intervalMs },
+                    cancellationToken: ct);
+
+                SetConnected(true);
+                backoffSec = 1;
+
+                await foreach (var state in call.ResponseStream.ReadAllAsync(ct))
                 {
-                    foreach (var s in state.Signals)
-                        _filter.UpdateProcessedSignal(s);
-                    StateReceived?.Invoke(state);
-                }, DispatcherPriority.Background);
+                    LatestState = state;
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher != null)
+                    {
+                        _ = dispatcher.BeginInvoke(() =>
+                        {
+                            foreach (var s in state.Signals)
+                                _filter.UpdateProcessedSignal(s);
+                            StateReceived?.Invoke(state);
+                        }, DispatcherPriority.Background);
+                    }
+                    else
+                    {
+                        StateReceived?.Invoke(state);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                SetConnected(false);
+                try { await Task.Delay(TimeSpan.FromSeconds(backoffSec), ct); }
+                catch (OperationCanceledException) { break; }
+                backoffSec = Math.Min(10, backoffSec * 2);
             }
         }
-        catch (OperationCanceledException) { }
-        catch { }
+        SetConnected(false);
     }
+
+    public void Dispose() => Stop();
 }

@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using StarSensing.Core.Protos;
-using StarSensing.Dashboard.Models;
 using StarSensing.Dashboard.Services;
 using System.Collections.ObjectModel;
 using System.Windows;
@@ -15,8 +14,8 @@ public partial class MotionViewModel : ObservableObject
     private readonly SensingDataService _data;
     private readonly TimeRangeService _timeRange;
     private readonly HistoricalTimelineService _timeline;
-    private readonly DispatcherTimer _liveChartTimer;
-    private readonly List<double> _liveConfidence = new();
+    private readonly DispatcherTimer _chartTimer;
+    private readonly List<(DateTimeOffset Time, double Confidence)> _livePoints = new();
     private const int LiveChartPoints = 120;
 
     [ObservableProperty] private double _motionConfidence;
@@ -24,6 +23,7 @@ public partial class MotionViewModel : ObservableObject
     [ObservableProperty] private int _activeApCount;
     [ObservableProperty] private int _sampleIntervalMs = 100;
     [ObservableProperty] private double _streamLatencyMs;
+    [ObservableProperty] private string _latencyText = "--";
     [ObservableProperty] private string _lastUpdateText = "--";
     [ObservableProperty] private int _microSensitivity = 60;
     [ObservableProperty] private double _peakVariance;
@@ -32,6 +32,9 @@ public partial class MotionViewModel : ObservableObject
     [ObservableProperty] private double _avgCrossCorrelation;
     [ObservableProperty] private double _lstmMotionConfidence;
     [ObservableProperty] private double _cnnActivityScore;
+    [ObservableProperty] private string _mlSourceLabel = "WAITING";
+    [ObservableProperty] private string _locationStatus = "LOCATION UNCERTAIN";
+    [ObservableProperty] private string _effectiveHzText = "calibrating";
     [ObservableProperty] private string _replayStatus = "";
     [ObservableProperty] private bool _isReplayMode;
     [ObservableProperty] private bool _isPlaying;
@@ -65,23 +68,17 @@ public partial class MotionViewModel : ObservableObject
         _timeline.FrameChanged += ApplyHistoricalFrame;
         _timeline.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(HistoricalTimelineService.StatusText))
-                ReplayStatus = _timeline.StatusText;
-            if (e.PropertyName == nameof(HistoricalTimelineService.TimeText))
-                ReplayTimeText = _timeline.TimeText;
-            if (e.PropertyName == nameof(HistoricalTimelineService.FrameCount))
-                ReplayFrameCount = _timeline.FrameCount;
-            if (e.PropertyName == nameof(HistoricalTimelineService.IsPlaying))
-                IsPlaying = _timeline.IsPlaying;
-            if (e.PropertyName == nameof(HistoricalTimelineService.ScrubPosition))
-                ReplayPosition = _timeline.ScrubPosition;
-            if (e.PropertyName == nameof(HistoricalTimelineService.IsHistoricalActive))
-                IsReplayMode = _timeline.IsHistoricalActive;
+            if (e.PropertyName == nameof(HistoricalTimelineService.StatusText)) ReplayStatus = _timeline.StatusText;
+            if (e.PropertyName == nameof(HistoricalTimelineService.TimeText)) ReplayTimeText = _timeline.TimeText;
+            if (e.PropertyName == nameof(HistoricalTimelineService.FrameCount)) ReplayFrameCount = _timeline.FrameCount;
+            if (e.PropertyName == nameof(HistoricalTimelineService.IsPlaying)) IsPlaying = _timeline.IsPlaying;
+            if (e.PropertyName == nameof(HistoricalTimelineService.ScrubPosition)) ReplayPosition = _timeline.ScrubPosition;
+            if (e.PropertyName == nameof(HistoricalTimelineService.IsHistoricalActive)) IsReplayMode = _timeline.IsHistoricalActive;
         };
 
-        _liveChartTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _liveChartTimer.Tick += (_, _) => PushLiveChartPoint();
-        _liveChartTimer.Start();
+        _chartTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _chartTimer.Tick += (_, _) => PublishTimelineSeries();
+        _chartTimer.Start();
 
         _ = LoadEventsAsync();
     }
@@ -95,17 +92,10 @@ public partial class MotionViewModel : ObservableObject
             _timeline.ScrubPosition = value;
     }
 
-    [RelayCommand]
-    private async Task LoadReplayAsync() => await _timeline.ReloadAsync();
-
-    [RelayCommand]
-    private async Task StartReplayAsync() => await _timeline.PlayCommand.ExecuteAsync(null);
-
-    [RelayCommand]
-    private void PauseReplay() => _timeline.PauseCommand.Execute(null);
-
-    [RelayCommand]
-    private void StopReplay() => _timeline.StopCommand.Execute(null);
+    [RelayCommand] private async Task LoadReplayAsync() => await _timeline.ReloadAsync();
+    [RelayCommand] private async Task StartReplayAsync() => await _timeline.PlayCommand.ExecuteAsync(null);
+    [RelayCommand] private void PauseReplay() => _timeline.PauseCommand.Execute(null);
+    [RelayCommand] private void StopReplay() => _timeline.StopCommand.Execute(null);
 
     [RelayCommand]
     private async Task SetLiveModeAsync()
@@ -144,6 +134,10 @@ public partial class MotionViewModel : ObservableObject
             StabilityIndex = frame.StabilityIndex * 100;
             LstmMotionConfidence = frame.LstmMotionConfidence * 100;
             CnnActivityScore = frame.CnnActivityScore * 100;
+            MlSourceLabel = $"REPLAY ({frame.Source})";
+            LocationStatus = frame.LocationStatus;
+            EffectiveHzText = frame.EffectiveSampleRateHz > 0 ? $"{frame.EffectiveSampleRateHz:F2} Hz" : "unknown";
+            LatencyText = "replay";
             LastUpdateText = frame.Timestamp.LocalDateTime.ToString("HH:mm:ss.fff");
 
             Zones.Clear();
@@ -160,13 +154,25 @@ public partial class MotionViewModel : ObservableObject
 
         Application.Current.Dispatcher.BeginInvoke(() =>
         {
+            var now = DateTimeOffset.UtcNow;
+            var ts = state.Timestamp?.ToDateTimeOffset() ?? now;
+            double lat = Math.Max(0, (now - ts).TotalMilliseconds);
+            StreamLatencyMs = lat;
+            LatencyText = state.Timestamp != null ? $"{lat:F0} ms" : "--";
+
             MotionConfidence = state.MotionConfidence;
-            Classification = state.Classification.ToString().Replace('_', ' ');
+            Classification = System.Text.RegularExpressions.Regex.Replace(
+                state.Classification.ToString().Replace('_', ' '), "([a-z])([A-Z])", "$1 $2");
             ActiveApCount = state.ActiveApCount;
             StabilityIndex = state.StabilityIndex * 100;
             LstmMotionConfidence = state.LstmMotionConfidence * 100;
             CnnActivityScore = state.CnnActivityScore * 100;
-            LastUpdateText = (state.Timestamp?.ToDateTimeOffset() ?? DateTimeOffset.UtcNow).LocalDateTime.ToString("HH:mm:ss.fff");
+            MlSourceLabel = string.IsNullOrWhiteSpace(state.Source) ? "UNKNOWN" : state.Source.ToUpperInvariant();
+            LocationStatus = string.IsNullOrWhiteSpace(state.LocationStatus) ? "LOCATION UNCERTAIN" : state.LocationStatus;
+            EffectiveHzText = state.EffectiveSampleRateHz > 0
+                ? $"{state.EffectiveSampleRateHz:F2} Hz ({state.FreshApCount} fresh)"
+                : $"{state.FreshApCount} fresh / {state.DuplicateApCount} cached";
+            LastUpdateText = ts.LocalDateTime.ToString("HH:mm:ss.fff");
 
             if (state.Signals.Count > 0)
             {
@@ -179,32 +185,25 @@ public partial class MotionViewModel : ObservableObject
             foreach (var z in state.Zones)
                 Zones.Add(z);
 
-            _liveConfidence.Add(state.MotionConfidence);
-            while (_liveConfidence.Count > LiveChartPoints)
-                _liveConfidence.RemoveAt(0);
+            _livePoints.Add((ts, state.MotionConfidence));
+            while (_livePoints.Count > LiveChartPoints)
+                _livePoints.RemoveAt(0);
 
             MaybeAddSyntheticEvent(state);
             OnStateReceived?.Invoke(state);
         }, DispatcherPriority.Background);
     }
 
-    private void PushLiveChartPoint()
+    private void PublishTimelineSeries()
     {
         if (_timeline.IsHistoricalActive)
         {
-            var series = _timeline.Frames
-                .Select(f => (f.Timestamp, f.MotionConfidence))
-                .ToList();
+            var series = _timeline.Frames.Select(f => (f.Timestamp, f.MotionConfidence)).ToList();
             OnTimelineSeriesReady?.Invoke(series);
             return;
         }
-
-        if (_liveConfidence.Count == 0) return;
-        var now = DateTimeOffset.UtcNow;
-        var points = Enumerable.Range(0, _liveConfidence.Count)
-            .Select(i => (now.AddMilliseconds(-(_liveConfidence.Count - i) * SampleIntervalMs), _liveConfidence[i]))
-            .ToList();
-        OnTimelineSeriesReady?.Invoke(points);
+        if (_livePoints.Count > 0)
+            OnTimelineSeriesReady?.Invoke(_livePoints.ToList());
     }
 
     private void MaybeAddSyntheticEvent(EnvironmentStateMsg state)

@@ -19,7 +19,7 @@ def _batch_features(signals: list[dict]) -> np.ndarray | None:
         return None
     variances = [s.get("variance", 0.0) for s in signals]
     entropies = [s.get("entropy", 0.0) for s in signals]
-    energies = [s.get("spectral_energy", 0.0) for s in signals]
+    energies = [s.get("spectral_energy", 0.0) if s.get("frequency_available", False) else 0.0 for s in signals]
     correlations = [s.get("cross_correlation", 0.0) for s in signals]
     change_rates = [abs(s.get("change_rate", 0.0)) for s in signals]
     return np.array([
@@ -42,21 +42,26 @@ class LstmMotionPredictor:
         self._buffer: deque[np.ndarray] = deque(maxlen=SEQ_LEN)
         self._keras_model = None
         self._sklearn_model = None
+        self._load_error: str | None = None
         self._load_models()
 
     def _load_models(self) -> None:
         joblib_path = self.models_dir / "lstm_motion.joblib"
-        from tensorflow import keras  # type: ignore
-        for ext in ("keras", "h5"):
-            path = self.models_dir / f"lstm_motion.{ext}"
-            if not path.exists():
-                continue
-            try:
-                self._keras_model = keras.models.load_model(path, compile=False)
-                logger.info("Loaded Keras LSTM from %s", path)
-                return
-            except Exception as ex:
-                logger.warning("Keras LSTM load failed (%s): %s", path.name, ex)
+        try:
+            from tensorflow import keras  # type: ignore
+            for ext in ("keras", "h5"):
+                path = self.models_dir / f"lstm_motion.{ext}"
+                if not path.exists():
+                    continue
+                try:
+                    self._keras_model = keras.models.load_model(path, compile=False)
+                    logger.info("Loaded Keras LSTM from %s", path)
+                    return
+                except Exception as ex:
+                    self._load_error = f"{path.name}: {ex}"
+                    logger.warning("Keras LSTM load failed (%s): %s", path.name, ex)
+        except ImportError as ex:
+            self._load_error = str(ex)
 
         try:
             if joblib_path.exists():
@@ -64,14 +69,23 @@ class LstmMotionPredictor:
                 self._sklearn_model = joblib.load(joblib_path)
                 logger.info("Loaded sklearn sequence model from %s", joblib_path)
         except Exception as ex:
+            self._load_error = f"{joblib_path.name}: {ex}"
             logger.warning("Sklearn sequence model load failed: %s", ex)
 
     @property
     def is_trained(self) -> bool:
         return self._keras_model is not None or self._sklearn_model is not None
 
+    def health_status(self) -> str:
+        if self._keras_model is not None:
+            return "keras"
+        if self._sklearn_model is not None:
+            return "sklearn"
+        return "heuristic" if self._load_error is None else "fallback"
+
     def push(self, signals: list[dict]) -> None:
-        feat = _batch_features(signals)
+        fresh = [s for s in signals if s.get("is_fresh", True)]
+        feat = _batch_features(fresh)
         if feat is not None:
             self._buffer.append(feat)
 

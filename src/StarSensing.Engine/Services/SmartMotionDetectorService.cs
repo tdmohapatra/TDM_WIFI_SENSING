@@ -60,12 +60,22 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
 
     public async Task<EnvironmentState> ProcessAsync(ScanBatch batch, CancellationToken ct = default)
     {
-        // Throttle Python calls — raw scans still stored every tick by ScanWorker.
+        // Skip duplicate-only cached enumerations — never run ML/SQL on stale repeats.
+        if (batch.FreshCount == 0)
+        {
+            var prev = _cache.Latest;
+            if (prev.Signals.Count > 0)
+            {
+                return CloneWithFreshness(prev, batch);
+            }
+        }
+
+        // Throttle Python calls — raw fresh scans are still stored by ScanWorker.
         if ((DateTimeOffset.UtcNow - _lastProcessAt).TotalMilliseconds < _processIntervalMs)
         {
             var prev = _cache.Latest;
             if (prev.Signals.Count > 0)
-                return prev;
+                return CloneWithFreshness(prev, batch);
         }
 
         await _processLock.WaitAsync(ct);
@@ -205,7 +215,13 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                 SpectralEnergy = s.SpectralEnergy,
                 ZScore = s.ZScore,
                 IsAnomaly = s.IsAnomaly,
-                MotionConfidence = s.MotionConfidence
+                MotionConfidence = s.MotionConfidence,
+                IsFresh = s.IsFresh,
+                EffectiveSampleRateHz = s.EffectiveSampleRateHz,
+                FrequencyAvailable = s.FrequencyAvailable,
+                BaselineRssi = s.BaselineRssi,
+                DisturbanceLabel = s.DisturbanceLabel,
+                AttenuationScore = s.AttenuationScore
             }).ToList();
 
             if (features.Count > 0)
@@ -216,6 +232,9 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
 
             if (state.Zones.Count > 0)
                 await _store.StoreZoneStatesAsync(batch.BatchId.ToString(), ts, state.Zones, ct);
+
+            if (state.Disturbances.Count > 0)
+                await _store.StoreDisturbancesAsync(batch.BatchId.ToString(), ts, state.Disturbances, ct);
 
             await _store.StoreEnvironmentBatchAsync(new EnvironmentBatchRecord
             {
@@ -228,7 +247,15 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                 LstmMotionConfidence = state.LstmMotionConfidence,
                 CnnActivityScore = state.CnnActivityScore,
                 ActiveApCount = state.ActiveApCount > 0 ? state.ActiveApCount : state.Signals.Count,
-                Source = fromPython ? "Python" : "Fallback"
+                Source = fromPython ? "Python" : "Fallback",
+                EffectiveSampleRateHz = state.EffectiveSampleRateHz,
+                FreshApCount = state.FreshApCount,
+                DuplicateApCount = state.DuplicateApCount,
+                FrequencyAvailable = state.FrequencyAnalysisAvailable,
+                ModelHealth = state.ModelHealth,
+                ModelVersion = state.ModelVersion,
+                MotionActive = state.MotionActive,
+                LocationStatus = state.LocationStatus
             }, ct);
 
             _logger.LogDebug(
@@ -270,11 +297,39 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                 SignalQuality = m.SignalQuality,
                 Channel = m.Channel,
                 FrequencyKhz = m.FrequencyKHz,
-                Timestamp = Timestamp.FromDateTimeOffset(m.Timestamp)
+                Timestamp = Timestamp.FromDateTimeOffset(m.Timestamp),
+                IsDuplicate = m.IsDuplicate,
+                ScanSequence = m.ScanSequence,
+                SampleAgeMs = m.SampleAgeMs
             });
         }
         return msg;
     }
+
+    private static EnvironmentState CloneWithFreshness(EnvironmentState prev, ScanBatch batch) => new()
+    {
+        Timestamp = batch.Timestamp,
+        MotionConfidence = prev.MotionConfidence,
+        OccupancyConfidence = prev.OccupancyConfidence,
+        Classification = prev.Classification,
+        ActiveApCount = prev.ActiveApCount,
+        StabilityIndex = prev.StabilityIndex,
+        LstmMotionConfidence = prev.LstmMotionConfidence,
+        CnnActivityScore = prev.CnnActivityScore,
+        EffectiveSampleRateHz = batch.EffectiveSampleRateHz > 0 ? batch.EffectiveSampleRateHz : prev.EffectiveSampleRateHz,
+        FreshApCount = batch.FreshCount,
+        DuplicateApCount = batch.DuplicateCount,
+        FrequencyAnalysisAvailable = prev.FrequencyAnalysisAvailable,
+        ModelHealth = prev.ModelHealth,
+        ModelVersion = prev.ModelVersion,
+        MotionActive = prev.MotionActive,
+        LocationStatus = prev.LocationStatus,
+        Source = prev.Source,
+        Signals = prev.Signals,
+        ActiveEvents = new List<MotionEvent>(),
+        Zones = prev.Zones,
+        Disturbances = prev.Disturbances
+    };
 
     private static EnvironmentState MapFromPython(ProcessingResult r, ScanBatch batch)
     {
@@ -287,7 +342,16 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
             ActiveApCount = r.ActiveApCount,
             StabilityIndex = r.StabilityIndex,
             LstmMotionConfidence = r.LstmMotionConfidence,
-            CnnActivityScore = r.CnnActivityScore
+            CnnActivityScore = r.CnnActivityScore,
+            EffectiveSampleRateHz = r.EffectiveSampleRateHz > 0 ? r.EffectiveSampleRateHz : batch.EffectiveSampleRateHz,
+            FreshApCount = r.FreshApCount > 0 ? r.FreshApCount : batch.FreshCount,
+            DuplicateApCount = r.DuplicateApCount > 0 ? r.DuplicateApCount : batch.DuplicateCount,
+            FrequencyAnalysisAvailable = r.FrequencyAnalysisAvailable,
+            ModelHealth = r.ModelHealth ?? "",
+            ModelVersion = r.ModelVersion ?? "",
+            MotionActive = r.MotionActive,
+            LocationStatus = string.IsNullOrWhiteSpace(r.LocationStatus) ? "LOCATION UNCERTAIN" : r.LocationStatus,
+            Source = "Python"
         };
 
         foreach (var s in r.Signals)
@@ -307,7 +371,15 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                 IsAnomaly = s.IsAnomaly,
                 Entropy = s.Entropy,
                 CrossCorrelation = s.CrossCorrelation,
-                MotionConfidence = Math.Min(1.0, s.Variance / 6.0),
+                MotionConfidence = s.MotionConfidence > 0 ? s.MotionConfidence : Math.Min(1.0, s.Variance / 6.0),
+                IsFresh = s.IsFresh,
+                EffectiveSampleRateHz = s.EffectiveSampleRateHz,
+                FrequencyAvailable = s.FrequencyAvailable,
+                BaselineRssi = s.BaselineRssi,
+                BaselineDelta = s.BaselineDelta,
+                NoiseFloorVar = s.NoiseFloorVar,
+                DisturbanceLabel = string.IsNullOrWhiteSpace(s.DisturbanceLabel) ? "STABLE" : s.DisturbanceLabel,
+                AttenuationScore = s.AttenuationScore,
                 FftMagnitudes = s.FftMagnitudes.ToArray(),
                 FftFrequencies = s.FftFrequencies.ToArray(),
                 Timestamp = state.Timestamp
@@ -343,7 +415,30 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                 OccupancyConfidence = z.OccupancyConfidence,
                 MotionConfidence = z.MotionConfidence,
                 Color = z.Color,
+                Uncertainty = z.Uncertainty,
+                IsUncertain = z.IsUncertain,
+                StatusLabel = string.IsNullOrWhiteSpace(z.StatusLabel) ? (z.IsUncertain ? "LOCATION UNCERTAIN" : "ACTIVE") : z.StatusLabel,
+                Intensity = z.Intensity,
+                SupportingApCount = z.SupportingApCount,
                 LastActivity = state.Timestamp
+            });
+        }
+
+        foreach (var d in r.Disturbances)
+        {
+            state.Disturbances.Add(new RfDisturbance
+            {
+                Id = d.Id,
+                Bssid = d.Bssid,
+                Label = string.IsNullOrWhiteSpace(d.Label) ? "INSUFFICIENT EVIDENCE" : d.Label,
+                X = d.X,
+                Y = d.Y,
+                Score = d.Score,
+                AttenuationDb = d.AttenuationDb,
+                SupportingApCount = d.SupportingApCount,
+                IsPersistent = d.IsPersistent,
+                DurationMs = d.DurationMs,
+                IsUncertain = d.IsUncertain
             });
         }
 

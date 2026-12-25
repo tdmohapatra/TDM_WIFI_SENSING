@@ -4,16 +4,23 @@ using StarSensing.Dashboard.Models;
 
 namespace StarSensing.Dashboard.Services;
 
-/// <summary>Long-term spatial memory for common motion paths and RSSI obstacles.</summary>
+/// <summary>
+/// Long-term spatial memory for recurring activity hotspots and conservative RF disturbance /
+/// persistent attenuation regions. Preserves backward compatibility with legacy spatial-memory.json.
+/// </summary>
 public sealed class SpatialMemoryStore
 {
     public const int GridSize = 128;
+    private const int CurrentSchemaVersion = 2;
+
     private static readonly string StorePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "StarSensing", "spatial-memory.json");
 
     public double[,] MotionMemory { get; } = new double[GridSize, GridSize];
     public double[,] ObstacleMemory { get; } = new double[GridSize, GridSize];
+    public double[,] PersistentMemory { get; } = new double[GridSize, GridSize];
+    public int[,] DisturbanceHits { get; } = new int[GridSize, GridSize];
 
     private int _saveCounter;
 
@@ -24,6 +31,7 @@ public sealed class SpatialMemoryStore
         {
             MotionMemory[r, c] *= factor;
             ObstacleMemory[r, c] *= factor;
+            PersistentMemory[r, c] *= Math.Min(0.9995, factor + 0.0015);
         }
     }
 
@@ -32,9 +40,15 @@ public sealed class SpatialMemoryStore
         PaintKernel(MotionMemory, nx, ny, strength, radiusCells);
     }
 
-    public void AccumulateObstacle(double nx, double ny, double strength, int radiusCells = 2)
+    public void AccumulateObstacle(double nx, double ny, double strength, int radiusCells = 2, bool isPersistent = false)
     {
         PaintKernel(ObstacleMemory, nx, ny, strength, radiusCells);
+        if (isPersistent)
+            PaintKernel(PersistentMemory, nx, ny, strength, radiusCells);
+
+        int cx = Math.Clamp((int)Math.Round(nx * (GridSize - 1)), 0, GridSize - 1);
+        int cy = Math.Clamp((int)Math.Round(ny * (GridSize - 1)), 0, GridSize - 1);
+        DisturbanceHits[cy, cx] = Math.Min(100_000, DisturbanceHits[cy, cx] + 1);
     }
 
     private static void PaintKernel(double[,] grid, double nx, double ny, double strength, int radiusCells)
@@ -54,11 +68,7 @@ public sealed class SpatialMemoryStore
     }
 
     /// <summary>
-    /// Extracts persistent hotspots and converts their grid positions to real-world polar.
-    /// <paramref name="mapRadiusMeters"/> must be the FIXED calibration span used to encode
-    /// positions into this normalized grid (e.g. HeatmapViewModel.MaxViewportMeters) — NOT
-    /// the live zoom/viewport range. Passing the live viewport here made the reported
-    /// distance for the same physical hotspot drift every time the user zoomed.
+    /// Extracts recurring activity and conservative RF disturbance hotspots using the FIXED calibration span.
     /// </summary>
     public List<SpatialHotspot> ExtractHotspots(double mapRadiusMeters, int maxPerKind = 8)
     {
@@ -67,7 +77,7 @@ public sealed class SpatialMemoryStore
         return motion.Concat(obstacle).OrderByDescending(h => h.Score).ToList();
     }
 
-    private static List<SpatialHotspot> ScanPeaks(double[,] grid, SpatialHotspotKind kind, double mapRadiusMeters, int max)
+    private List<SpatialHotspot> ScanPeaks(double[,] grid, SpatialHotspotKind kind, double mapRadiusMeters, int max)
     {
         var candidates = new List<(int row, int col, double val)>();
         for (int r = 2; r < GridSize - 2; r++)
@@ -96,17 +106,25 @@ public sealed class SpatialMemoryStore
                 continue;
 
             var (dist, bearing) = ToPolar(nx, ny, mapRadiusMeters);
-            int hits = (int)Math.Round(val * 120);
+            int hitCount = Math.Max(DisturbanceHits[row, col], (int)Math.Round(val * 120));
+            bool isPersistent = kind == SpatialHotspotKind.Obstacle && PersistentMemory[row, col] >= 0.15;
+            string label = kind == SpatialHotspotKind.Motion
+                ? "Recurring activity"
+                : isPersistent
+                    ? "PERSISTENT ATTENUATION"
+                    : hitCount >= 12 ? "POSSIBLE OBSTACLE CHANGE" : "RF DISTURBANCE";
+
             merged.Add(new SpatialHotspot
             {
                 Kind = kind,
-                Label = kind == SpatialHotspotKind.Motion ? "Movement" : "Obstacle",
+                Label = label,
                 NormalizedX = nx,
                 NormalizedY = ny,
                 Score = val,
-                HitCount = Math.Max(1, hits),
+                HitCount = Math.Max(1, hitCount),
                 DistanceMeters = dist,
-                BearingDeg = bearing
+                BearingDeg = bearing,
+                IsPersistent = isPersistent
             });
             if (merged.Count(h => h.Kind == kind) >= max) break;
         }
@@ -135,32 +153,47 @@ public sealed class SpatialMemoryStore
         _ = SaveAsync();
     }
 
-    public async Task LoadAsync()
+    public Task LoadAsync(string? overridePath = null)
+    {
+        return LoadCoreAsync(overridePath ?? StorePath);
+    }
+
+    private async Task LoadCoreAsync(string path)
     {
         try
         {
-            if (!File.Exists(StorePath)) return;
-            await using var fs = File.OpenRead(StorePath);
+            if (!File.Exists(path)) return;
+            await using var fs = File.OpenRead(path);
             var doc = await JsonSerializer.DeserializeAsync<SpatialMemoryDto>(fs);
             if (doc == null) return;
             CopyFlat(doc.Motion, MotionMemory);
             CopyFlat(doc.Obstacle, ObstacleMemory);
+            CopyFlat(doc.Persistent, PersistentMemory);
+            CopyFlatInt(doc.DisturbanceHits, DisturbanceHits);
         }
         catch { }
     }
 
-    public async Task SaveAsync()
+    public Task SaveAsync(string? overridePath = null)
+    {
+        return SaveCoreAsync(overridePath ?? StorePath);
+    }
+
+    private async Task SaveCoreAsync(string path)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var dto = new SpatialMemoryDto
             {
+                SchemaVersion = CurrentSchemaVersion,
                 Motion = Flatten(MotionMemory),
                 Obstacle = Flatten(ObstacleMemory),
+                Persistent = Flatten(PersistentMemory),
+                DisturbanceHits = FlattenInt(DisturbanceHits),
                 SavedAt = DateTimeOffset.UtcNow
             };
-            await using var fs = File.Create(StorePath);
+            await using var fs = File.Create(path);
             await JsonSerializer.SerializeAsync(fs, dto, new JsonSerializerOptions { WriteIndented = false });
         }
         catch { }
@@ -170,6 +203,8 @@ public sealed class SpatialMemoryStore
     {
         Array.Clear(MotionMemory, 0, MotionMemory.Length);
         Array.Clear(ObstacleMemory, 0, ObstacleMemory.Length);
+        Array.Clear(PersistentMemory, 0, PersistentMemory.Length);
+        Array.Clear(DisturbanceHits, 0, DisturbanceHits.Length);
         try { if (File.Exists(StorePath)) File.Delete(StorePath); } catch { }
         await Task.CompletedTask;
     }
@@ -177,6 +212,15 @@ public sealed class SpatialMemoryStore
     private static double[] Flatten(double[,] grid)
     {
         var flat = new double[GridSize * GridSize];
+        for (int r = 0; r < GridSize; r++)
+        for (int c = 0; c < GridSize; c++)
+            flat[r * GridSize + c] = grid[r, c];
+        return flat;
+    }
+
+    private static int[] FlattenInt(int[,] grid)
+    {
+        var flat = new int[GridSize * GridSize];
         for (int r = 0; r < GridSize; r++)
         for (int c = 0; c < GridSize; c++)
             flat[r * GridSize + c] = grid[r, c];
@@ -191,10 +235,21 @@ public sealed class SpatialMemoryStore
             grid[r, c] = flat[r * GridSize + c];
     }
 
+    private static void CopyFlatInt(int[]? flat, int[,] grid)
+    {
+        if (flat == null || flat.Length != GridSize * GridSize) return;
+        for (int r = 0; r < GridSize; r++)
+        for (int c = 0; c < GridSize; c++)
+            grid[r, c] = flat[r * GridSize + c];
+    }
+
     private sealed class SpatialMemoryDto
     {
+        public int SchemaVersion { get; set; } = 1;
         public double[]? Motion { get; set; }
         public double[]? Obstacle { get; set; }
+        public double[]? Persistent { get; set; }
+        public int[]? DisturbanceHits { get; set; }
         public DateTimeOffset SavedAt { get; set; }
     }
 }

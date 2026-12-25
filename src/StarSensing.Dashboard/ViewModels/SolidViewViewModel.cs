@@ -31,6 +31,7 @@ public partial class SolidViewViewModel : ObservableObject
     private readonly GrpcClientService _grpc;
     private readonly NetworkFilterManager _filterManager;
     private readonly EnvironmentStreamService? _envStream;
+    private readonly MeasurementStreamService? _sharedMeasurements;
     private CancellationTokenSource? _streamCts;
 
     // Per-BSSID rolling sample buffers (UI-thread only).
@@ -56,14 +57,34 @@ public partial class SolidViewViewModel : ObservableObject
     {
     }
 
-    public SolidViewViewModel(GrpcClientService grpc, NetworkFilterManager filterManager, EnvironmentStreamService? envStream)
+    public SolidViewViewModel(
+        GrpcClientService grpc,
+        NetworkFilterManager filterManager,
+        EnvironmentStreamService? envStream,
+        MeasurementStreamService? sharedMeasurements = null)
     {
         _grpc = grpc;
         _filterManager = filterManager;
         _envStream = envStream;
+        _sharedMeasurements = sharedMeasurements;
         if (_envStream != null)
             _envStream.StateReceived += OnEnvState;
-        RestartStream();
+        if (_sharedMeasurements != null)
+            _sharedMeasurements.BatchReceived += HandleBatch;
+        else
+            RestartStream();
+    }
+
+    private void HandleBatch(MeasurementBatch batch)
+    {
+        long ms = batch.Timestamp?.ToDateTimeOffset().ToUnixTimeMilliseconds()
+                  ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        foreach (var m in batch.Measurements)
+        {
+            // Keep fresh samples (or first sample for a BSSID) to avoid flat duplicate ribbons.
+            if (!m.IsDuplicate || !_buffers.ContainsKey(m.Bssid))
+                Append(m.Bssid, ms, m.RssiDbm);
+        }
     }
 
     private void OnEnvState(EnvironmentStateMsg state)

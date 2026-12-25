@@ -147,16 +147,36 @@ public partial class SignalMonitorViewModel : ObservableObject
     {
     }
 
-    public SignalMonitorViewModel(GrpcClientService grpc, NetworkFilterManager filterManager, EnvironmentStreamService? envStream, BearingStoreService? bearingStore)
+    public SignalMonitorViewModel(
+        GrpcClientService grpc,
+        NetworkFilterManager filterManager,
+        EnvironmentStreamService? envStream,
+        BearingStoreService? bearingStore,
+        MeasurementStreamService? sharedMeasurements = null)
     {
         _grpc = grpc;
         _filterManager = filterManager;
         _bearingStore = bearingStore;
         _pruneTimer = CreatePruneTimer();
         _uiTimer = CreateUiTimer();
-        RestartMeasurements();
+        if (sharedMeasurements != null)
+        {
+            _measurementStreamActive = true;
+            sharedMeasurements.BatchReceived += HandleSharedBatch;
+        }
+        else
+        {
+            RestartMeasurements();
+        }
         if (envStream != null)
             envStream.StateReceived += OnEnvironmentState;
+    }
+
+    private void HandleSharedBatch(MeasurementBatch batch)
+    {
+        NetworkCount = Networks.Count;
+        LastBatchAt = batch.Timestamp?.ToDateTimeOffset() ?? DateTimeOffset.UtcNow;
+        OnDataReceived?.Invoke(batch);
     }
 
     private void OnEnvironmentState(EnvironmentStateMsg state)
@@ -362,7 +382,8 @@ public partial class SignalMonitorViewModel : ObservableObject
     partial void OnSampleIntervalMsChanged(int value)
     {
         OnPropertyChanged(nameof(FrameInfoText));
-        RestartMeasurements();
+        if (!_measurementStreamActive || _measurementStreamCts != null)
+            RestartMeasurements();
     }
 
     partial void OnSearchTextChanged(string value) => OnPropertyChanged(nameof(FrameInfoText));

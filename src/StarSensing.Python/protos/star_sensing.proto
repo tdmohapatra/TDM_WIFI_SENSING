@@ -71,6 +71,12 @@ message SignalMeasurementMsg {
   int32 channel = 5;
   int32 frequency_khz = 6;
   google.protobuf.Timestamp timestamp = 7;
+  /// True when repeated from driver cache rather than a fresh RF scan.
+  bool is_duplicate = 8;
+  /// Monotonic fresh-scan sequence identifier.
+  int64 scan_sequence = 9;
+  /// Age in milliseconds since the last fresh observation for this BSSID.
+  int64 sample_age_ms = 10;
 }
 
 message NetworkListResponse {
@@ -152,6 +158,24 @@ message ProcessingResult {
   double lstm_motion_confidence = 11;
   /// CNN spatial heatmap activity score (0..1).
   double cnn_activity_score = 12;
+  /// Measured effective fresh sampling rate in Hz.
+  double effective_sample_rate_hz = 13;
+  /// Count of fresh (non-duplicate) AP observations in this batch.
+  int32 fresh_ap_count = 14;
+  /// Count of duplicate cached AP observations in this batch.
+  int32 duplicate_ap_count = 15;
+  /// True only when effective sampling rate supports frequency-domain motion features.
+  bool frequency_analysis_available = 16;
+  /// Concise ML model health status.
+  string model_health = 17;
+  /// Model/pipeline version string.
+  string model_version = 18;
+  /// Hysteresis-stabilized active motion state.
+  bool motion_active = 19;
+  /// Spatial confidence label ("OK" or "LOCATION UNCERTAIN").
+  string location_status = 20;
+  /// Detected RF disturbance / possible obstacle-change observations.
+  repeated RfDisturbanceMsg disturbances = 21;
 }
 
 message ProcessedSignalMsg {
@@ -173,6 +197,22 @@ message ProcessedSignalMsg {
   double entropy = 15;
   /// Mean Pearson correlation of this router with all others in the batch.
   double cross_correlation = 16;
+  /// True when latest sample used in processing came from a fresh scan.
+  bool is_fresh = 17;
+  /// Measured per-BSSID effective sampling rate in Hz.
+  double effective_sample_rate_hz = 18;
+  /// False if sampling rate is too low for meaningful FFT motion-band analysis.
+  bool frequency_available = 19;
+  /// Adaptive quiet-period baseline RSSI (dBm).
+  double baseline_rssi = 20;
+  /// Delta relative to adaptive baseline (dBm; negative indicates attenuation).
+  double baseline_delta = 21;
+  /// Estimated quiet-period RSSI noise-floor variance (dBm^2).
+  double noise_floor_var = 22;
+  /// Conservative RF disturbance label.
+  string disturbance_label = 23;
+  /// Persistent attenuation score (0..1).
+  double attenuation_score = 24;
 }
 
 message MotionEventMsg {
@@ -200,6 +240,30 @@ message EnvironmentStateMsg {
   double stability_index = 9;
   double lstm_motion_confidence = 10;
   double cnn_activity_score = 11;
+  double effective_sample_rate_hz = 12;
+  int32 fresh_ap_count = 13;
+  int32 duplicate_ap_count = 14;
+  bool frequency_analysis_available = 15;
+  string model_health = 16;
+  string model_version = 17;
+  bool motion_active = 18;
+  string location_status = 19;
+  repeated RfDisturbanceMsg disturbances = 20;
+  string source = 21;
+}
+
+message RfDisturbanceMsg {
+  string id = 1;
+  string bssid = 2;
+  string label = 3;
+  double x = 4;
+  double y = 5;
+  double score = 6;
+  double attenuation_db = 7;
+  int32 supporting_ap_count = 8;
+  bool is_persistent = 9;
+  int64 duration_ms = 10;
+  bool is_uncertain = 11;
 }
 
 message SpatialZoneMsg {
@@ -211,6 +275,16 @@ message SpatialZoneMsg {
   double occupancy_confidence = 6;
   double motion_confidence = 7;
   string color = 8;
+  /// Spatial localization uncertainty (0 = well-supported, 1 = highly uncertain).
+  double uncertainty = 9;
+  /// True when spatial evidence is insufficient and UI should show "LOCATION UNCERTAIN".
+  bool is_uncertain = 10;
+  /// Status label ("ACTIVE", "LOW CONFIDENCE", "LOCATION UNCERTAIN", etc.).
+  string status_label = 11;
+  /// Relative activity intensity (0..1).
+  double intensity = 12;
+  /// Count of AP observations contributing to this zone.
+  int32 supporting_ap_count = 13;
 }
 
 // ============================================================

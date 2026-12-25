@@ -2,22 +2,28 @@ using StarSensing.Core.Models;
 
 namespace StarSensing.Engine.Services;
 
-/// <summary>Thread-safe cache of the latest processed environment states keyed by batch id.</summary>
+/// <summary>Thread-safe FIFO-bounded cache of processed environment states keyed by batch id.</summary>
 public sealed class EnvironmentStateCache
 {
+    private const int MaxEntries = 200;
+
     private readonly object _lock = new();
     private EnvironmentState _latest = new();
     private readonly Dictionary<Guid, EnvironmentState> _byBatch = new();
+    private readonly Queue<Guid> _order = new();
 
     public void Put(Guid batchId, EnvironmentState state)
     {
         lock (_lock)
         {
             _latest = state;
+            if (!_byBatch.ContainsKey(batchId))
+                _order.Enqueue(batchId);
             _byBatch[batchId] = state;
-            if (_byBatch.Count > 200)
+
+            while (_byBatch.Count > MaxEntries && _order.Count > 0)
             {
-                var oldest = _byBatch.Keys.First();
+                var oldest = _order.Dequeue();
                 _byBatch.Remove(oldest);
             }
         }
@@ -41,6 +47,7 @@ public sealed class EnvironmentStateCache
         lock (_lock)
         {
             _byBatch.Clear();
+            _order.Clear();
             _latest = new EnvironmentState();
         }
     }

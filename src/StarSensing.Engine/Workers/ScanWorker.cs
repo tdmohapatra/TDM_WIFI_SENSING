@@ -30,7 +30,8 @@ public class ScanWorker : BackgroundService
         _aggregator = aggregator;
         _processor = processor;
         _scanIntervalMs = config.GetValue<int>("SensingConfig:ScanIntervalMs", 50);
-        _trainingRetentionHours = config.GetValue<int>("SensingConfig:DataRetentionHours", 168);
+        _trainingRetentionHours = config.GetValue<int?>("SensingConfig:TrainingRetentionHours")
+            ?? config.GetValue<int>("SensingConfig:DataRetentionHours", 168);
         _rawRetentionHours = config.GetValue<int>("SensingConfig:RawDataRetentionHours", 24);
         _replayRetentionHours = config.GetValue<int>("SensingConfig:ReplayDataRetentionHours", 48);
         _accessPointMaxAgeDays = config.GetValue<int>("SensingConfig:AccessPointMaxAgeDays", 30);
@@ -51,11 +52,14 @@ public class ScanWorker : BackgroundService
                 var batch = await _scanner.ScanAsync(stoppingToken);
                 if (batch.NetworkCount > 0)
                 {
-                    // 1) Raw scan → SQL (WiFi_Scan_Raw view / Measurements)
-                    await _store.StoreBatchAsync(batch, stoppingToken);
-                    // 2) Python ML features → SQL (WiFi_Features, Motion_Events, Zone_State)
-                    await _processor.ProcessAsync(batch, stoppingToken);
-                    // 3) Publish to dashboard streams (state already cached)
+                    // 1) Store ONLY fresh scans → SQL (eliminates duplicate cached driver writes)
+                    if (batch.FreshCount > 0)
+                    {
+                        await _store.StoreBatchAsync(batch, stoppingToken);
+                        // 2) ML / DSP features → SQL (only when fresh RF data arrived)
+                        await _processor.ProcessAsync(batch, stoppingToken);
+                    }
+                    // 3) Publish to dashboard streams (with IsDuplicate / freshness metadata)
                     await _aggregator.PublishBatchAsync(batch, stoppingToken);
                 }
 

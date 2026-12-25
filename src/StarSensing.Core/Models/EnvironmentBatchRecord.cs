@@ -13,4 +13,12 @@ public sealed class EnvironmentBatchRecord
     public double CnnActivityScore { get; init; }
     public int ActiveApCount { get; init; }
     public string Source { get; init; } = "Fallback";
+    public double EffectiveSampleRateHz { get; init; }
+    public int FreshApCount { get; init; }
+    public int DuplicateApCount { get; init; }
+    public bool FrequencyAvailable { get; init; }
+    public string ModelHealth { get; init; } = "";
+    public string ModelVersion { get; init; } = "";
+    public bool MotionActive { get; init; }
+    public string LocationStatus { get; init; } = "LOCATION UNCERTAIN";
 }

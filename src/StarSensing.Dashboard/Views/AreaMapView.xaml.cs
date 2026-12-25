@@ -35,7 +35,6 @@ public partial class AreaMapView : UserControl
     private bool _autoFitPending = true;
     private bool _motionOnlyMode;
 
-    private readonly Dictionary<string, MapSignal> _signals = new();
     private readonly DispatcherTimer _renderTimer;
     private AreaMapViewModel? _viewModel;
     private double _viewportMeters = DefaultViewportMeters;
@@ -44,6 +43,8 @@ public partial class AreaMapView : UserControl
     private EnvironmentClass _classification = EnvironmentClass.Static;
     private readonly List<SpatialZoneMsg> _zones = new();
     private readonly List<SKRect> _labelRects = new();
+    private bool _dirty = true;
+    private readonly SKPathEffect _dashEffect = SKPathEffect.CreateDash([5f, 4f], 0);
 
     /// <summary>UI element scale derived from zoom so strokes/text grow when zoomed in.</summary>
     private float UiScale => Math.Clamp((float)(DefaultViewportMeters / _viewportMeters), 0.6f, 2.6f);
@@ -51,13 +52,23 @@ public partial class AreaMapView : UserControl
     public AreaMapView()
     {
         InitializeComponent();
-        _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _renderTimer.Tick += (_, _) =>
         {
-            _signalPhase = (_signalPhase + 0.04f) % 1f;
-            MapCanvas.InvalidateVisual();
+            if (!IsVisible) return;
+            _signalPhase = (_signalPhase + 0.033f) % 1f;
+            if (_dirty || _viewModel != null)
+            {
+                _dirty = false;
+                MapCanvas.InvalidateVisual();
+            }
         };
-        _renderTimer.Start();
+
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) _renderTimer.Start();
+            else _renderTimer.Stop();
+        };
 
         MapCanvas.MouseLeftButtonDown += OnMapMouseDown;
         MapCanvas.MouseLeftButtonUp += OnMapMouseUp;
@@ -346,7 +357,8 @@ public partial class AreaMapView : UserControl
             or nameof(SelectableNetwork.ChangeRate)
             or nameof(SelectableNetwork.MotionConfidence)
             or nameof(SelectableNetwork.BearingDegrees))
-            MapCanvas.InvalidateVisual();
+            // Coalesce frequent per-AP notifications; next 33ms visible tick repaints once.
+            _dirty = true;
     }
 
     private List<SelectableNetwork> GetVisibleSignals()
@@ -354,8 +366,21 @@ public partial class AreaMapView : UserControl
         if (_viewModel == null)
             return new List<SelectableNetwork>();
 
-        return _viewModel.SelectedSignalSource switch
+        var now = DateTimeOffset.UtcNow;
+        bool IsOnline(SelectableNetwork n) =>
+            n.LastSeen != null && (now - n.LastSeen.Value).TotalSeconds <= 18.0;
+
+        List<SelectableNetwork> result = _viewModel.SelectedSignalSource switch
         {
+            SignalSourceMode.Top20Online => _viewModel.Networks
+                .Where(IsOnline)
+                .OrderByDescending(n => n.LatestRssi)
+                .Take(20)
+                .ToList(),
+            SignalSourceMode.Online => _viewModel.Networks
+                .Where(IsOnline)
+                .OrderByDescending(n => n.LatestRssi)
+                .ToList(),
             SignalSourceMode.All => _viewModel.Networks
                 .OrderBy(n => n.DistanceMeters)
                 .ToList(),
@@ -365,9 +390,21 @@ public partial class AreaMapView : UserControl
                 .ToList(),
             _ => _viewModel.SelectedNetworks
                 .Where(n => n.IsSelected)
-                .OrderBy(n => n.DistanceMeters)
+                .OrderByDescending(n => n.LatestRssi)
                 .ToList()
         };
+
+        // Fallback gracefully if no AP has a recent LastSeen yet on first startup.
+        if (_viewModel.SelectedSignalSource == SignalSourceMode.Top20Online && result.Count == 0 && _viewModel.Networks.Count > 0)
+            result = _viewModel.Networks.OrderByDescending(n => n.LatestRssi).Take(20).ToList();
+
+        string warn = result.Count > 60
+            ? $"Showing {result.Count} APs — consider Top 20 or Online mode for best clarity & FPS."
+            : string.Empty;
+        if (_viewModel.PerformanceWarning != warn)
+            _viewModel.PerformanceWarning = warn;
+
+        return result;
     }
 
     private SelectableNetwork? HitTestSignal(System.Windows.Point mouse)
@@ -415,12 +452,19 @@ public partial class AreaMapView : UserControl
         float cx = w / 2f;
         float cy = h / 2f;
         float scale = Math.Min(w, h) * 0.46f;
-        float ppm = scale / (float)_viewportMeters;
-        var (center, _) = Project3DWorld(0, 0, 0, cx, cy, ppm);
+        float ppm = Math.Max(0.01f, scale / (float)_viewportMeters);
 
-        float dx = (float)mouse.X - center.X;
-        float dy = center.Y - (float)mouse.Y;
-        double bearing = BearingStoreService.NormalizeDeg(Math.Atan2(dx, dy) * 180.0 / Math.PI);
+        // Exact inverse orthographic ground-plane projection (heightM = 0) at current yaw & elev.
+        float cyaw = MathF.Cos(_yaw), syaw = MathF.Sin(_yaw);
+        float se = MathF.Sin(_elev);
+        if (MathF.Abs(se) < 0.08f) se = 0.08f;
+
+        float xr = ((float)mouse.X - cx - _panPx) / ppm;
+        float zr = -((float)mouse.Y - cy - _panPy) / (ppm * se);
+        float east = xr * cyaw + zr * syaw;
+        float north = -xr * syaw + zr * cyaw;
+
+        double bearing = BearingStoreService.NormalizeDeg(Math.Atan2(east, north) * 180.0 / Math.PI);
 
         _viewModel.CalibrationBearing = bearing;
         var net = _viewModel.GetNetwork(bssid);
@@ -575,49 +619,16 @@ public partial class AreaMapView : UserControl
 
     private void ViewModel_OnMeasurementsReceived(MeasurementBatch batch)
     {
-        foreach (var m in batch.Measurements)
-        {
-            if (!_signals.TryGetValue(m.Bssid, out var signal))
-            {
-                signal = new MapSignal(m.Bssid, m.Ssid);
-                _signals[m.Bssid] = signal;
-            }
-
-            signal.Ssid = string.IsNullOrWhiteSpace(m.Ssid) ? signal.Ssid : m.Ssid;
-            signal.Rssi = m.RssiDbm;
-            signal.SignalQuality = m.SignalQuality;
-            signal.Channel = m.Channel;
-            signal.DistanceMeters = EstimateDistanceMeters(m.RssiDbm);
-            signal.MotionConfidence = 0;
-        }
-
-        MapCanvas.InvalidateVisual();
+        _dirty = true;
     }
 
     private void ViewModel_OnStateReceived(EnvironmentStateMsg state)
     {
         _motionConfidence = state.MotionConfidence;
         _classification = state.Classification;
-
         _zones.Clear();
         _zones.AddRange(state.Zones);
-
-        foreach (var sig in state.Signals)
-        {
-            if (!_signals.TryGetValue(sig.Bssid, out var signal))
-            {
-                signal = new MapSignal(sig.Bssid, sig.Ssid);
-                _signals[sig.Bssid] = signal;
-            }
-
-            signal.Ssid = string.IsNullOrWhiteSpace(sig.Ssid) ? signal.Ssid : sig.Ssid;
-            signal.Rssi = sig.RawRssi;
-            signal.DistanceMeters = EstimateDistanceMeters(sig.RawRssi);
-            signal.MotionConfidence = Math.Max(sig.MotionConfidence, Math.Min(1.0, sig.Variance / 8.0));
-            signal.Variance = sig.Variance;
-        }
-
-        MapCanvas.InvalidateVisual();
+        _dirty = true;
     }
 
     private void OnPaintMap(object sender, SkiaSharp.Views.Desktop.SKPaintSurfaceEventArgs e)
@@ -645,17 +656,26 @@ public partial class AreaMapView : UserControl
         var (you, _) = Project3DWorld(0, 0, 0, cx, cy, ppm);
 
         DrawGround(canvas, cx, cy, scale);
+        bool showZones = _viewModel?.ShowZones ?? true;
+        bool showAps = _viewModel?.ShowAps ?? true;
+        bool showDist = _viewModel?.ShowDisturbances ?? true;
+
         if (_motionOnlyMode)
         {
-            DrawMotionHotspots(canvas, cx, cy, scale, visible);
-            DrawMotionZones(canvas, cx, cy, scale);
+            if (showAps) DrawMotionHotspots(canvas, cx, cy, scale, visible);
+            if (showZones) DrawMotionZones(canvas, cx, cy, scale);
+            if (showDist) DrawAreaDisturbances(canvas, cx, cy, scale);
             DrawYouMotionAura(canvas, you);
         }
         else
         {
-            DrawZones(canvas, cx, cy, scale);
-            DrawDirectionRays(canvas, cx, cy, scale, you, visible);
-            DrawSignalLinks(canvas, cx, cy, scale, you);
+            if (showZones) DrawZones(canvas, cx, cy, scale);
+            if (showDist) DrawAreaDisturbances(canvas, cx, cy, scale);
+            if (showAps)
+            {
+                DrawDirectionRays(canvas, cx, cy, scale, you, visible);
+                DrawSignalLinks(canvas, cx, cy, scale, you);
+            }
         }
 
         DrawYou(canvas, you);
@@ -748,15 +768,17 @@ public partial class AreaMapView : UserControl
         float mapSpan = (float)(_viewportMeters * 2.0);
         float ui = UiScale;
 
+        double minConf = _viewModel?.ConfidenceThreshold ?? 0.0;
         foreach (var z in _zones.OrderByDescending(z => z.MotionConfidence))
         {
+            if (z.MotionConfidence < minConf && z.OccupancyConfidence < minConf) continue;
             float east = (float)((z.X - 0.5) * mapSpan);
             float north = (float)((z.Y - 0.5) * mapSpan);
             float zoneRadiusM = MathF.Max(0.35f, (float)(z.Radius * _viewportMeters * 0.45));
             float motion = (float)Math.Clamp(z.MotionConfidence, 0, 1);
             float occ = (float)Math.Clamp(z.OccupancyConfidence, 0, 1);
 
-            SKColor motionColor = SKColor.Parse("#f59e0b");
+            SKColor motionColor = z.IsUncertain ? SKColor.Parse("#eab308") : SKColor.Parse("#f97316");
             SKColor occColor = SKColor.Parse("#00f5d4");
 
             // Ground motion disc — size and alpha = motion strength
@@ -830,9 +852,42 @@ public partial class AreaMapView : UserControl
             var (center, _) = Project3DWorld(east, north, colH + 0.05f * (float)_viewportMeters, cx, cy, ppm);
             using var font = new SKFont(SKTypeface.Default, 11f * ui) { Embolden = true };
             using var text = new SKPaint { Color = SKColors.White.WithAlpha(240), IsAntialias = true };
-            string zoneLine = $"{z.Name} · Motion {motion * 100:F0}% · Occ {occ * 100:F0}%";
+            string zoneLine = z.IsUncertain
+                ? $"{z.Name} [LOCATION UNCERTAIN] · M {motion * 100:F0}% · O {occ * 100:F0}%"
+                : $"{z.Name} · Motion {motion * 100:F0}% · Occ {occ * 100:F0}%";
             if (TryPlaceLabel(font, zoneLine, center.X + 8 * ui, center.Y - 6 * ui, SKTextAlign.Left, out var zlp))
                 canvas.DrawText(zoneLine, zlp.X, zlp.Y, SKTextAlign.Left, font, text);
+        }
+    }
+
+    private void DrawAreaDisturbances(SKCanvas canvas, float cx, float cy, float scale)
+    {
+        if (_viewModel == null || _viewModel.ActiveDisturbances.Count == 0) return;
+        float ppm = scale / (float)_viewportMeters;
+        float mapSpan = (float)(_viewportMeters * 2.0);
+        float ui = UiScale;
+        using var dash = SKPathEffect.CreateDash(new[] { 5f * ui, 4f * ui }, 0);
+        using var font = new SKFont(SKTypeface.Default, 10f * ui) { Embolden = true };
+        using var text = new SKPaint { Color = SKColor.Parse("#e9d5ff"), IsAntialias = true };
+
+        foreach (var d in _viewModel.ActiveDisturbances)
+        {
+            float east = (float)((d.X - 0.5) * mapSpan);
+            float north = (float)((d.Y - 0.5) * mapSpan);
+            var (pt, _) = Project3DWorld(east, north, 0.02f * (float)_viewportMeters, cx, cy, ppm);
+            SKColor purple = SKColor.Parse("#a855f7");
+            using var ring = new SKPaint
+            {
+                Color = purple.WithAlpha((byte)Math.Clamp(95 + d.Score * 140, 95, 235)),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2f * ui,
+                IsAntialias = true,
+                PathEffect = dash
+            };
+            canvas.DrawCircle(pt, (12f + (float)d.Score * 18f) * ui, ring);
+            string lbl = $"{d.Label} ({d.AttenuationDb:F1} dB)";
+            if (TryPlaceLabel(font, lbl, pt.X + 10f * ui, pt.Y, SKTextAlign.Left, out var lp))
+                canvas.DrawText(lbl, lp.X, lp.Y, SKTextAlign.Left, font, text);
         }
     }
 
@@ -901,15 +956,21 @@ public partial class AreaMapView : UserControl
         float mapSpan = (float)(_viewportMeters * 2.0);
         float ui = UiScale;
 
+        double minConf = _viewModel?.ConfidenceThreshold ?? 0.0;
         foreach (var z in _zones.OrderByDescending(z => z.OccupancyConfidence))
         {
+            if (z.MotionConfidence < minConf && z.OccupancyConfidence < minConf) continue;
             float east = (float)((z.X - 0.5) * mapSpan);
             float north = (float)((z.Y - 0.5) * mapSpan);
             float zoneRadiusM = MathF.Max(0.35f, (float)(z.Radius * _viewportMeters * 0.45));
 
             SKColor color;
-            try { color = SKColor.Parse(z.Color); }
-            catch { color = SKColor.Parse("#4361ee"); }
+            if (z.IsUncertain) color = SKColor.Parse("#eab308");
+            else
+            {
+                try { color = SKColor.Parse(z.Color); }
+                catch { color = SKColor.Parse("#4361ee"); }
+            }
 
             byte fillAlpha = (byte)Math.Clamp(35 + z.OccupancyConfidence * 90, 35, 160);
             using var fill = new SKPaint
@@ -944,7 +1005,8 @@ public partial class AreaMapView : UserControl
             {
                 using var font = new SKFont(SKTypeface.Default, 10f * ui) { Embolden = true };
                 using var text = new SKPaint { Color = SKColors.White.WithAlpha(230), IsAntialias = true };
-                canvas.DrawText($"{z.Name}", center.X + 6 * ui, center.Y - 8 * ui, SKTextAlign.Left, font, text);
+                string title = z.IsUncertain ? $"{z.Name} [LOCATION UNCERTAIN]" : z.Name;
+                canvas.DrawText(title, center.X + 6 * ui, center.Y - 8 * ui, SKTextAlign.Left, font, text);
                 using var smallFont = new SKFont(SKTypeface.Default, 9f * ui);
                 canvas.DrawText($"Occ {z.OccupancyConfidence * 100:F0}%  Mot {z.MotionConfidence * 100:F0}%",
                     center.X + 6 * ui, center.Y + 6 * ui, SKTextAlign.Left, smallFont, text);
@@ -1277,28 +1339,27 @@ public partial class AreaMapView : UserControl
         float nx = -dy / len;
         float ny = dx / len;
 
+        // Translucent purple dashed RF attenuation band (never depicts confirmed physical walls).
         float obstacleDistance = sourceDistanceMeters * t;
         float cx = start.X + dx * t;
         float cy = start.Y + dy * t;
-        float width = (float)(12 + intensity * 36 + excessLoss * 0.4) * ui;
-        float height = (float)(24 + intensity * 55 + excessLoss * 0.6) * ui;
-
-        var p1 = new SKPoint(cx - nx * width, cy - ny * width);
-        var p2 = new SKPoint(cx + nx * width, cy + ny * width);
-        var p3 = new SKPoint(p2.X, p2.Y - height);
-        var p4 = new SKPoint(p1.X, p1.Y - height);
-
-        using var wall = new SKPath();
-        wall.MoveTo(p1);
-        wall.LineTo(p2);
-        wall.LineTo(p3);
-        wall.LineTo(p4);
-        wall.Close();
-
-        canvas.DrawCircle(cx, cy - height * 0.45f, width * 0.85f, hotPaint);
-        canvas.DrawPath(wall, wallFill);
-        canvas.DrawPath(wall, wallStroke);
-        canvas.DrawText($"Atten {excessLoss:F0}dB @ {obstacleDistance:F1}m", cx, cy - height - 8, SKTextAlign.Center, font, text);
+        float span = (float)(10 + intensity * 24) * ui;
+        using var bandPaint = new SKPaint
+        {
+            Color = SKColor.Parse("#A855F7").WithAlpha((byte)(70 + intensity * 120)),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 2f * ui,
+            IsAntialias = true,
+            PathEffect = SKPathEffect.CreateDash([5f * ui, 4f * ui], 0)
+        };
+        using var halo = new SKPaint
+        {
+            Color = SKColor.Parse("#A855F7").WithAlpha((byte)(25 + intensity * 55)),
+            IsAntialias = true
+        };
+        canvas.DrawCircle(cx, cy, span * 0.7f, halo);
+        canvas.DrawLine(cx - nx * span, cy - ny * span, cx + nx * span, cy + ny * span, bandPaint);
+        canvas.DrawText($"RF atten ~{excessLoss:F0}dB", cx, cy - span * 0.45f - 4, SKTextAlign.Center, font, text);
     }
 
     private static void DrawCompass(SKCanvas canvas, float cx, float cy, float scale)
@@ -1349,17 +1410,18 @@ public partial class AreaMapView : UserControl
     {
         using var font = new SKFont(SKTypeface.Default, 11f);
         using var paint = new SKPaint { Color = SKColor.Parse("#8b95c9"), IsAntialias = true };
-        string state = _classification.ToString().Replace("_", " ");
-        string frame = _viewModel?.TimeFrameText ?? "Live @ 50ms";
+        string state = System.Text.RegularExpressions.Regex.Replace(_classification.ToString(), "([a-z])([A-Z])", "$1 $2");
+        string frame = _viewModel?.TimeFrameText ?? "Live";
         double mLatency = _viewModel?.MeasurementLatencyMs ?? 0;
         double eLatency = _viewModel?.EnvironmentLatencyMs ?? 0;
         string posSource = _viewModel?.PositionSource ?? "Polar estimate";
         int apShown = GetVisibleSignals().Count;
         string viewTag = _motionOnlyMode
-            ? $" · {_zones.Count} motion zones"
+            ? $" · {_zones.Count} zones"
             : $" · {apShown} APs";
-        canvas.DrawText($"Range {_viewportMeters:F1}m{viewTag} · {posSource} · {frame} · M:{mLatency:F0}ms E:{eLatency:F0}ms · Motion {(_motionConfidence * 100):F0}% · LSTM {(_viewModel?.LstmMotionPct ?? 0):F0}% · CNN {(_viewModel?.CnnActivityPct ?? 0):F0}% · {state}",
-            20, h - 22, SKTextAlign.Left, font, paint);
+        string loc = _viewModel?.LocationStatus ?? "LOCATION UNCERTAIN";
+        canvas.DrawText($"Range {_viewportMeters:F1}m{viewTag} · {posSource} · 30 FPS render · {frame} · Motion {(_motionConfidence * 100):F0}% · LSTM {(_viewModel?.LstmMotionPct ?? 0):F0}% · CNN {(_viewModel?.CnnActivityPct ?? 0):F0}% · {state} · {loc}",
+            20, h - 18, SKTextAlign.Left, font, paint);
     }
 
     private void OnMapMouseWheel(object sender, MouseWheelEventArgs e)
@@ -1434,6 +1496,10 @@ public partial class AreaMapView : UserControl
         MapCanvas.InvalidateVisual();
     }
 
+    private void OnSourceTop20Clicked(object sender, System.Windows.RoutedEventArgs e) => SetSourceMode(SignalSourceMode.Top20Online);
+
+    private void OnSourceOnlineClicked(object sender, System.Windows.RoutedEventArgs e) => SetSourceMode(SignalSourceMode.Online);
+
     private void OnSourceSelectedClicked(object sender, System.Windows.RoutedEventArgs e) => SetSourceMode(SignalSourceMode.Selected);
 
     private void OnSourceAllClicked(object sender, System.Windows.RoutedEventArgs e) => SetSourceMode(SignalSourceMode.All);
@@ -1482,26 +1548,7 @@ public partial class AreaMapView : UserControl
     }
 
     private static SKColor SignalColor(int rssi) =>
-        rssi > -50 ? SKColor.Parse("#00f5d4") :
-        rssi > -70 ? SKColor.Parse("#f59e0b") :
-                     SKColor.Parse("#ef4444");
-
-    private static double EstimateDistanceMeters(int rssiDbm)
-    {
-        const double txPower = -40.0;
-        const double n = 2.7;
-        return Math.Pow(10.0, (txPower - rssiDbm) / (10.0 * n));
-    }
-
-    private sealed class MapSignal(string bssid, string ssid)
-    {
-        public string Bssid { get; } = bssid;
-        public string Ssid { get; set; } = string.IsNullOrWhiteSpace(ssid) ? "Hidden" : ssid;
-        public int Rssi { get; set; } = -100;
-        public int SignalQuality { get; set; }
-        public int Channel { get; set; }
-        public double DistanceMeters { get; set; } = 50;
-        public double MotionConfidence { get; set; }
-        public double Variance { get; set; }
-    }
+        rssi > -50 ? SKColor.Parse("#00F0D0") :
+        rssi > -70 ? SKColor.Parse("#F97316") :
+                     SKColor.Parse("#EF4444");
 }

@@ -1,4 +1,8 @@
-"""CNN spatial heatmap activity analyzer (Keras model or numpy fallback)."""
+"""CNN spatial heatmap activity analyzer (Keras model or numpy fallback).
+
+Normalizes activity grids against a fixed physical reference scale (ACTIVITY_REF_SCALE)
+so low-amplitude noise frames never rescale to 1.0.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +14,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 GRID = 24
+ACTIVITY_REF_SCALE = 8.0
 
 
 def build_activity_grid(
@@ -34,15 +39,19 @@ def build_activity_grid(
 
         col = int(np.clip(x, 0, 0.999) * GRID)
         row = int(np.clip(y, 0, 0.999) * GRID)
-        activity = max(s.get("variance", 0.0), s.get("entropy", 0.0) * 2.0)
+        activity = max(s.get("variance", 0.0), s.get("entropy", 0.0) * 1.5)
         grid[row, col] = max(grid[row, col], activity)
 
-    # Gaussian blur spread for visibility
     if grid.max() > 0:
         from scipy.ndimage import gaussian_filter
         grid = gaussian_filter(grid, sigma=0.8)
 
     return grid
+
+
+def normalize_activity_grid(grid: np.ndarray, ref_scale: float = ACTIVITY_REF_SCALE) -> np.ndarray:
+    """Scale against a fixed physical reference rather than per-frame max."""
+    return np.clip(grid / max(ref_scale, 1e-6), 0.0, 1.0).astype(np.float32)
 
 
 class CnnHeatmapAnalyzer:
@@ -52,21 +61,26 @@ class CnnHeatmapAnalyzer:
         self.models_dir = Path(models_dir)
         self._keras_model = None
         self._sklearn_model = None
+        self._load_error: str | None = None
         self._load_models()
 
     def _load_models(self) -> None:
         joblib_path = self.models_dir / "cnn_heatmap.joblib"
-        from tensorflow import keras  # type: ignore
-        for ext in ("keras", "h5"):
-            path = self.models_dir / f"cnn_heatmap.{ext}"
-            if not path.exists():
-                continue
-            try:
-                self._keras_model = keras.models.load_model(path, compile=False)
-                logger.info("Loaded Keras CNN from %s", path)
-                return
-            except Exception as ex:
-                logger.warning("Keras CNN load failed (%s): %s", path.name, ex)
+        try:
+            from tensorflow import keras  # type: ignore
+            for ext in ("keras", "h5"):
+                path = self.models_dir / f"cnn_heatmap.{ext}"
+                if not path.exists():
+                    continue
+                try:
+                    self._keras_model = keras.models.load_model(path, compile=False)
+                    logger.info("Loaded Keras CNN from %s", path)
+                    return
+                except Exception as ex:
+                    self._load_error = f"{path.name}: {ex}"
+                    logger.warning("Keras CNN load failed (%s): %s", path.name, ex)
+        except ImportError as ex:
+            self._load_error = str(ex)
 
         try:
             if joblib_path.exists():
@@ -74,11 +88,19 @@ class CnnHeatmapAnalyzer:
                 self._sklearn_model = joblib.load(joblib_path)
                 logger.info("Loaded sklearn CNN proxy from %s", joblib_path)
         except Exception as ex:
+            self._load_error = f"{joblib_path.name}: {ex}"
             logger.warning("Sklearn CNN proxy load failed: %s", ex)
 
     @property
     def is_trained(self) -> bool:
         return self._keras_model is not None or self._sklearn_model is not None
+
+    def health_status(self) -> str:
+        if self._keras_model is not None:
+            return "keras"
+        if self._sklearn_model is not None:
+            return "sklearn"
+        return "heuristic" if self._load_error is None else "fallback"
 
     def analyze(
         self,
@@ -86,7 +108,7 @@ class CnnHeatmapAnalyzer:
         positions: dict[str, tuple[float, float]] | None = None,
     ) -> tuple[float, np.ndarray]:
         grid = build_activity_grid(processed_signals, positions)
-        norm = grid / max(float(grid.max()), 1e-6)
+        norm = normalize_activity_grid(grid)
 
         if self._keras_model is not None:
             try:

@@ -2,7 +2,7 @@ namespace StarSensing.Dashboard.Models;
 
 public enum SpatialHotspotKind { Motion, Obstacle }
 
-/// <summary>Persistent accumulated motion or obstacle location from spatial memory.</summary>
+/// <summary>Persistent accumulated activity or conservative RF disturbance location from spatial memory.</summary>
 public sealed class SpatialHotspot
 {
     public SpatialHotspotKind Kind { get; init; }
@@ -13,6 +13,7 @@ public sealed class SpatialHotspot
     public int HitCount { get; init; }
     public double DistanceMeters { get; init; }
     public double BearingDeg { get; init; }
+    public bool IsPersistent { get; init; }
 
     public string Summary => DistanceMeters < 1.0
         ? $"{HitCount} hits · {DistanceMeters * 100:F0} cm · {BearingDeg:F0}° · score {Score:F2}"

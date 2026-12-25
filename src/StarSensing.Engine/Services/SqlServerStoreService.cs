@@ -174,6 +174,77 @@ public class SqlServerStoreService : ISignalStore, IDisposable
                 IF COL_LENGTH(N'dbo.Zone_State', N'BatchId') IS NULL
                     ALTER TABLE dbo.Zone_State ADD BatchId NVARCHAR(64) NULL;
 
+                IF COL_LENGTH(N'dbo.WiFi_Features', N'IsFresh') IS NULL
+                    ALTER TABLE dbo.WiFi_Features ADD IsFresh BIT NOT NULL DEFAULT 1;
+                IF COL_LENGTH(N'dbo.WiFi_Features', N'EffectiveSampleRateHz') IS NULL
+                    ALTER TABLE dbo.WiFi_Features ADD EffectiveSampleRateHz FLOAT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.WiFi_Features', N'FrequencyAvailable') IS NULL
+                    ALTER TABLE dbo.WiFi_Features ADD FrequencyAvailable BIT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.WiFi_Features', N'BaselineRssi') IS NULL
+                    ALTER TABLE dbo.WiFi_Features ADD BaselineRssi FLOAT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.WiFi_Features', N'DisturbanceLabel') IS NULL
+                    ALTER TABLE dbo.WiFi_Features ADD DisturbanceLabel NVARCHAR(64) NULL;
+                IF COL_LENGTH(N'dbo.WiFi_Features', N'AttenuationScore') IS NULL
+                    ALTER TABLE dbo.WiFi_Features ADD AttenuationScore FLOAT NOT NULL DEFAULT 0;
+
+                IF COL_LENGTH(N'dbo.Zone_State', N'Uncertainty') IS NULL
+                    ALTER TABLE dbo.Zone_State ADD Uncertainty FLOAT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Zone_State', N'IsUncertain') IS NULL
+                    ALTER TABLE dbo.Zone_State ADD IsUncertain BIT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Zone_State', N'StatusLabel') IS NULL
+                    ALTER TABLE dbo.Zone_State ADD StatusLabel NVARCHAR(64) NULL;
+                IF COL_LENGTH(N'dbo.Zone_State', N'Intensity') IS NULL
+                    ALTER TABLE dbo.Zone_State ADD Intensity FLOAT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Zone_State', N'SupportingApCount') IS NULL
+                    ALTER TABLE dbo.Zone_State ADD SupportingApCount INT NOT NULL DEFAULT 0;
+
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'EffectiveSampleRateHz') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD EffectiveSampleRateHz FLOAT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'FreshApCount') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD FreshApCount INT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'DuplicateApCount') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD DuplicateApCount INT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'FrequencyAvailable') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD FrequencyAvailable BIT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'ModelHealth') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD ModelHealth NVARCHAR(256) NULL;
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'ModelVersion') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD ModelVersion NVARCHAR(64) NULL;
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'MotionActive') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD MotionActive BIT NOT NULL DEFAULT 0;
+                IF COL_LENGTH(N'dbo.Environment_Batches', N'LocationStatus') IS NULL
+                    ALTER TABLE dbo.Environment_Batches ADD LocationStatus NVARCHAR(64) NULL;
+
+                IF OBJECT_ID(N'dbo.Rf_Disturbances', N'U') IS NULL
+                CREATE TABLE dbo.Rf_Disturbances (
+                    Id                BIGINT IDENTITY(1,1) PRIMARY KEY,
+                    BatchId           NVARCHAR(64)  NOT NULL,
+                    TimestampMs       BIGINT        NOT NULL,
+                    DisturbanceId     NVARCHAR(64)  NOT NULL,
+                    Bssid             NVARCHAR(64)  NOT NULL,
+                    Label             NVARCHAR(64)  NOT NULL,
+                    X                 FLOAT         NOT NULL,
+                    Y                 FLOAT         NOT NULL,
+                    Score             FLOAT         NOT NULL,
+                    AttenuationDb     FLOAT         NOT NULL,
+                    SupportingApCount INT           NOT NULL,
+                    IsPersistent      BIT           NOT NULL DEFAULT 0,
+                    DurationMs        BIGINT        NOT NULL DEFAULT 0,
+                    IsUncertain       BIT           NOT NULL DEFAULT 1
+                );
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IDX_Rf_Disturbances_Timestamp')
+                    CREATE INDEX IDX_Rf_Disturbances_Timestamp ON dbo.Rf_Disturbances(TimestampMs);
+
+                IF OBJECT_ID(N'dbo.Labeled_Sessions', N'U') IS NULL
+                CREATE TABLE dbo.Labeled_Sessions (
+                    SessionId   UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                    Label       NVARCHAR(64)     NOT NULL,
+                    StartedAtMs BIGINT           NOT NULL,
+                    EndedAtMs   BIGINT           NULL,
+                    Notes       NVARCHAR(512)    NULL
+                );
+
                 IF OBJECT_ID(N'dbo.WiFi_Scan_Raw', N'V') IS NULL
                     EXEC(N'CREATE VIEW dbo.WiFi_Scan_Raw AS
                           SELECT Id, Bssid, Ssid, RssiDbm, SignalQuality, Channel, FrequencyKHz, TimestampMs
@@ -250,8 +321,12 @@ public class SqlServerStoreService : ISignalStore, IDisposable
             var apBand = apCmd.Parameters.Add("@ap_band", System.Data.SqlDbType.NVarChar, 16);
             var apTs = apCmd.Parameters.Add("@ap_ts", System.Data.SqlDbType.BigInt);
 
+            int storedCount = 0;
             foreach (var m in batch.Measurements)
             {
+                // Skip duplicate cached reads so raw history stays accurate and compact.
+                if (m.IsDuplicate) continue;
+
                 pBssid.Value = m.Bssid;
                 pSsid.Value = m.Ssid;
                 pRssi.Value = m.RssiDbm;
@@ -270,10 +345,11 @@ public class SqlServerStoreService : ISignalStore, IDisposable
                 apBand.Value = WiFiNetwork.FrequencyToBand(m.FrequencyKHz);
                 apTs.Value = m.TimestampMs;
                 await apCmd.ExecuteNonQueryAsync(ct);
+                storedCount++;
             }
 
             await transaction.CommitAsync(ct);
-            _logger.LogDebug("Stored scan batch {BatchId}: Measurements={Count}", batch.BatchId, batch.Measurements.Count);
+            _logger.LogDebug("Stored scan batch {BatchId}: Fresh={Stored}/{Total}", batch.BatchId, storedCount, batch.Measurements.Count);
         }
         catch (Exception ex)
         {
@@ -554,10 +630,12 @@ public class SqlServerStoreService : ISignalStore, IDisposable
                 INSERT INTO dbo.WiFi_Features
                     (BatchId, Bssid, Ssid, TimestampMs, RawRssi, SmoothedRssi, Variance, StdDev,
                      ChangeRate, Entropy, CrossCorrelation, DominantFrequency, SpectralEnergy,
-                     ZScore, IsAnomaly, MotionConfidence)
+                     ZScore, IsAnomaly, MotionConfidence, IsFresh, EffectiveSampleRateHz,
+                     FrequencyAvailable, BaselineRssi, DisturbanceLabel, AttenuationScore)
                 VALUES
                     (@batch, @bssid, @ssid, @ts, @raw, @smooth, @var, @std, @rate, @ent, @corr,
-                     @freq, @energy, @z, @anomaly, @motion);";
+                     @freq, @energy, @z, @anomaly, @motion, @fresh, @effRate, @freqAvail,
+                     @baseline, @distLabel, @atten);";
 
             var pBatch = cmd.Parameters.Add("@batch", System.Data.SqlDbType.NVarChar, 64);
             var pBssid = cmd.Parameters.Add("@bssid", System.Data.SqlDbType.NVarChar, 64);
@@ -575,6 +653,12 @@ public class SqlServerStoreService : ISignalStore, IDisposable
             var pZ = cmd.Parameters.Add("@z", System.Data.SqlDbType.Float);
             var pAnomaly = cmd.Parameters.Add("@anomaly", System.Data.SqlDbType.Bit);
             var pMotion = cmd.Parameters.Add("@motion", System.Data.SqlDbType.Float);
+            var pFresh = cmd.Parameters.Add("@fresh", System.Data.SqlDbType.Bit);
+            var pEffRate = cmd.Parameters.Add("@effRate", System.Data.SqlDbType.Float);
+            var pFreqAvail = cmd.Parameters.Add("@freqAvail", System.Data.SqlDbType.Bit);
+            var pBaseline = cmd.Parameters.Add("@baseline", System.Data.SqlDbType.Float);
+            var pDistLabel = cmd.Parameters.Add("@distLabel", System.Data.SqlDbType.NVarChar, 64);
+            var pAtten = cmd.Parameters.Add("@atten", System.Data.SqlDbType.Float);
 
             foreach (var f in features)
             {
@@ -594,6 +678,12 @@ public class SqlServerStoreService : ISignalStore, IDisposable
                 pZ.Value = f.ZScore;
                 pAnomaly.Value = f.IsAnomaly;
                 pMotion.Value = f.MotionConfidence;
+                pFresh.Value = f.IsFresh;
+                pEffRate.Value = f.EffectiveSampleRateHz;
+                pFreqAvail.Value = f.FrequencyAvailable;
+                pBaseline.Value = f.BaselineRssi;
+                pDistLabel.Value = string.IsNullOrEmpty(f.DisturbanceLabel) ? "STABLE" : f.DisturbanceLabel;
+                pAtten.Value = f.AttenuationScore;
                 await cmd.ExecuteNonQueryAsync(ct);
             }
         }
@@ -670,9 +760,11 @@ public class SqlServerStoreService : ISignalStore, IDisposable
             await using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
                 INSERT INTO dbo.Zone_State
-                    (BatchId, TimestampMs, ZoneId, Name, X, Y, Radius, OccupancyConfidence, MotionConfidence, Color)
+                    (BatchId, TimestampMs, ZoneId, Name, X, Y, Radius, OccupancyConfidence, MotionConfidence,
+                     Color, Uncertainty, IsUncertain, StatusLabel, Intensity, SupportingApCount)
                 VALUES
-                    (@batch, @ts, @zid, @name, @x, @y, @radius, @occ, @motion, @color);";
+                    (@batch, @ts, @zid, @name, @x, @y, @radius, @occ, @motion,
+                     @color, @unc, @isUnc, @status, @intensity, @apCount);";
 
             var pBatch = cmd.Parameters.Add("@batch", System.Data.SqlDbType.NVarChar, 64);
             var pTs = cmd.Parameters.Add("@ts", System.Data.SqlDbType.BigInt);
@@ -684,6 +776,11 @@ public class SqlServerStoreService : ISignalStore, IDisposable
             var pOcc = cmd.Parameters.Add("@occ", System.Data.SqlDbType.Float);
             var pMotion = cmd.Parameters.Add("@motion", System.Data.SqlDbType.Float);
             var pColor = cmd.Parameters.Add("@color", System.Data.SqlDbType.NVarChar, 16);
+            var pUnc = cmd.Parameters.Add("@unc", System.Data.SqlDbType.Float);
+            var pIsUnc = cmd.Parameters.Add("@isUnc", System.Data.SqlDbType.Bit);
+            var pStatus = cmd.Parameters.Add("@status", System.Data.SqlDbType.NVarChar, 64);
+            var pIntensity = cmd.Parameters.Add("@intensity", System.Data.SqlDbType.Float);
+            var pApCount = cmd.Parameters.Add("@apCount", System.Data.SqlDbType.Int);
 
             foreach (var z in zones)
             {
@@ -697,6 +794,11 @@ public class SqlServerStoreService : ISignalStore, IDisposable
                 pOcc.Value = z.OccupancyConfidence;
                 pMotion.Value = z.MotionConfidence;
                 pColor.Value = z.Color;
+                pUnc.Value = z.Uncertainty;
+                pIsUnc.Value = z.IsUncertain;
+                pStatus.Value = string.IsNullOrEmpty(z.StatusLabel) ? (z.IsUncertain ? "LOCATION UNCERTAIN" : "ACTIVE") : z.StatusLabel;
+                pIntensity.Value = z.Intensity;
+                pApCount.Value = z.SupportingApCount;
                 await cmd.ExecuteNonQueryAsync(ct);
             }
         }
@@ -721,9 +823,12 @@ public class SqlServerStoreService : ISignalStore, IDisposable
             cmd.CommandText = @"
                 INSERT INTO dbo.Environment_Batches
                     (BatchId, TimestampMs, MotionConfidence, OccupancyConfidence, Classification,
-                     StabilityIndex, LstmMotionConfidence, CnnActivityScore, ActiveApCount, Source)
+                     StabilityIndex, LstmMotionConfidence, CnnActivityScore, ActiveApCount, Source,
+                     EffectiveSampleRateHz, FreshApCount, DuplicateApCount, FrequencyAvailable,
+                     ModelHealth, ModelVersion, MotionActive, LocationStatus)
                 VALUES
-                    (@batch, @ts, @motion, @occ, @class, @stab, @lstm, @cnn, @apCount, @source);";
+                    (@batch, @ts, @motion, @occ, @class, @stab, @lstm, @cnn, @apCount, @source,
+                     @effRate, @freshCount, @dupCount, @freqAvail, @health, @version, @active, @locStatus);";
             cmd.Parameters.AddWithValue("@batch", batch.BatchId);
             cmd.Parameters.AddWithValue("@ts", batch.TimestampMs);
             cmd.Parameters.AddWithValue("@motion", batch.MotionConfidence);
@@ -734,11 +839,77 @@ public class SqlServerStoreService : ISignalStore, IDisposable
             cmd.Parameters.AddWithValue("@cnn", batch.CnnActivityScore);
             cmd.Parameters.AddWithValue("@apCount", batch.ActiveApCount);
             cmd.Parameters.AddWithValue("@source", batch.Source);
+            cmd.Parameters.AddWithValue("@effRate", batch.EffectiveSampleRateHz);
+            cmd.Parameters.AddWithValue("@freshCount", batch.FreshApCount);
+            cmd.Parameters.AddWithValue("@dupCount", batch.DuplicateApCount);
+            cmd.Parameters.AddWithValue("@freqAvail", batch.FrequencyAvailable);
+            cmd.Parameters.AddWithValue("@health", (object?)batch.ModelHealth ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@version", (object?)batch.ModelVersion ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@active", batch.MotionActive);
+            cmd.Parameters.AddWithValue("@locStatus", (object?)batch.LocationStatus ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync(ct);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to store environment batch {BatchId}.", batch.BatchId);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task StoreDisturbancesAsync(string batchId, long timestampMs, IReadOnlyList<RfDisturbance> disturbances, CancellationToken ct = default)
+    {
+        if (_connection == null || disturbances.Count == 0) return;
+
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO dbo.Rf_Disturbances
+                    (BatchId, TimestampMs, DisturbanceId, Bssid, Label, X, Y, Score,
+                     AttenuationDb, SupportingApCount, IsPersistent, DurationMs, IsUncertain)
+                VALUES
+                    (@batch, @ts, @did, @bssid, @label, @x, @y, @score,
+                     @atten, @apCount, @persist, @dur, @unc);";
+
+            var pBatch = cmd.Parameters.Add("@batch", System.Data.SqlDbType.NVarChar, 64);
+            var pTs = cmd.Parameters.Add("@ts", System.Data.SqlDbType.BigInt);
+            var pDid = cmd.Parameters.Add("@did", System.Data.SqlDbType.NVarChar, 64);
+            var pBssid = cmd.Parameters.Add("@bssid", System.Data.SqlDbType.NVarChar, 64);
+            var pLabel = cmd.Parameters.Add("@label", System.Data.SqlDbType.NVarChar, 64);
+            var pX = cmd.Parameters.Add("@x", System.Data.SqlDbType.Float);
+            var pY = cmd.Parameters.Add("@y", System.Data.SqlDbType.Float);
+            var pScore = cmd.Parameters.Add("@score", System.Data.SqlDbType.Float);
+            var pAtten = cmd.Parameters.Add("@atten", System.Data.SqlDbType.Float);
+            var pApCount = cmd.Parameters.Add("@apCount", System.Data.SqlDbType.Int);
+            var pPersist = cmd.Parameters.Add("@persist", System.Data.SqlDbType.Bit);
+            var pDur = cmd.Parameters.Add("@dur", System.Data.SqlDbType.BigInt);
+            var pUnc = cmd.Parameters.Add("@unc", System.Data.SqlDbType.Bit);
+
+            foreach (var d in disturbances)
+            {
+                pBatch.Value = batchId;
+                pTs.Value = timestampMs;
+                pDid.Value = d.Id;
+                pBssid.Value = d.Bssid;
+                pLabel.Value = d.Label;
+                pX.Value = d.X;
+                pY.Value = d.Y;
+                pScore.Value = d.Score;
+                pAtten.Value = d.AttenuationDb;
+                pApCount.Value = d.SupportingApCount;
+                pPersist.Value = d.IsPersistent;
+                pDur.Value = d.DurationMs;
+                pUnc.Value = d.IsUncertain;
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to store RF disturbances for batch {BatchId}.", batchId);
         }
         finally
         {

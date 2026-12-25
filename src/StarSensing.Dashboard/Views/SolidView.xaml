@@ -5,70 +5,63 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
              mc:Ignorable="d"
+             Background="{StaticResource BgBrush}"
              d:DesignHeight="700" d:DesignWidth="1200">
-    <UserControl.Resources>
-        <Style TargetType="Button" x:Key="ToolBtn">
-            <Setter Property="Padding" Value="9,4"/>
-            <Setter Property="Margin" Value="0,0,4,0"/>
-            <Setter Property="Background" Value="#1a2050"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="#2a3060"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="11"/>
-        </Style>
-    </UserControl.Resources>
-
-    <Grid Background="{StaticResource PanelBgBrush}">
+    <Grid Margin="12,10,12,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="24"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="#CC0a0e27" Padding="10,6" Margin="4"
-                CornerRadius="6" BorderBrush="#2a3060" BorderThickness="1">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="SolidView 3D Waveform" Foreground="{StaticResource NeonCyanBrush}"
-                           FontSize="15" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+        <!-- ── Grouped, Responsive Toolbar ── -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="10,7" Margin="0,0,0,8">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="SOLIDVIEW 3D" Foreground="{StaticResource NeonCyanBrush}"
+                           FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,2"/>
 
-                <TextBlock Text="Window" Foreground="{StaticResource TextSecondaryBrush}"
-                           VerticalAlignment="Center" Margin="0,0,6,0" FontSize="11"/>
-                <Button Content="100ms" Command="{Binding Window100msCommand}" Style="{StaticResource ToolBtn}"/>
-                <Button Content="1s" Command="{Binding Window1sCommand}" Style="{StaticResource ToolBtn}"/>
-                <Button Content="10s" Command="{Binding Window10sCommand}" Style="{StaticResource ToolBtn}"/>
-                <Button Content="30s" Command="{Binding Window30sCommand}" Style="{StaticResource ToolBtn}"/>
-                <Button Content="1m" Command="{Binding Window1mCommand}" Style="{StaticResource ToolBtn}"/>
-                <Button Content="5m" Command="{Binding Window5mCommand}" Style="{StaticResource ToolBtn}"/>
-                <Button Content="10m" Command="{Binding Window10mCommand}" Style="{StaticResource ToolBtn}"/>
+                <TextBlock Text="TIME" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center" Margin="0,0,5,2"/>
+                <Button Content="100ms" Command="{Binding Window100msCommand}" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="1s" Command="{Binding Window1sCommand}" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="10s" Command="{Binding Window10sCommand}" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="30s" Command="{Binding Window30sCommand}" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="1m" Command="{Binding Window1mCommand}" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="5m" Command="{Binding Window5mCommand}" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="10m" Command="{Binding Window10mCommand}" Padding="8,4" Margin="0,0,12,2"/>
 
-                <Border Width="1" Background="#2a3060" Margin="10,2"/>
+                <TextBlock Text="VIEW" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center" Margin="0,0,5,2"/>
+                <Button Content="Reset Camera" Click="OnResetCameraClicked" Padding="8,4" Margin="0,0,12,2"/>
 
-                <Button Content="Load History" Command="{Binding LoadHistoryCommand}" Style="{StaticResource ToolBtn}"
-                        Foreground="{StaticResource NeonCyanBrush}"/>
-                <Button Content="Copy Data" Command="{Binding CopyDataCommand}" Style="{StaticResource ToolBtn}"/>
-                <Button Content="Save PNG" Click="OnSaveImageClicked" Style="{StaticResource ToolBtn}"
-                        Foreground="#43e3a0"/>
-                <Button Content="Stitch Saved" Click="OnStitchClicked" Style="{StaticResource ToolBtn}"/>
-                <Button Content="Open Folder" Click="OnOpenFolderClicked" Style="{StaticResource ToolBtn}"/>
+                <TextBlock Text="DATA" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center" Margin="0,0,5,2"/>
+                <Button Content="Load History" Command="{Binding LoadHistoryCommand}" Style="{StaticResource AccentButton}" Padding="9,4" Margin="0,0,4,2"/>
+                <Button Content="Copy CSV" Command="{Binding CopyDataCommand}" Padding="8,4" Margin="0,0,12,2"/>
 
-                <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" FontSize="11"
+                <TextBlock Text="EXPORT" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center" Margin="0,0,5,2"/>
+                <Button Content="Save PNG" Click="OnSaveImageClicked" Style="{StaticResource SuccessButton}" Padding="9,4" Margin="0,0,4,2"/>
+                <Button Content="Stitch Saved" Click="OnStitchClicked" Padding="8,4" Margin="0,0,4,2"/>
+                <Button Content="Open Folder" Click="OnOpenFolderClicked" Padding="8,4" Margin="0,0,12,2"/>
+
+                <TextBlock VerticalAlignment="Center" FontSize="11" FontFamily="{StaticResource MonoFont}"
                            Foreground="{StaticResource WarningAmberBrush}">
-                    <Run Text="Window: "/>
                     <Run Text="{Binding WindowLabel, Mode=OneWay}"/>
-                    <Run Text="  |  Saved: "/>
+                    <Run Text=" · Saved "/>
                     <Run Text="{Binding SavedImageCount, Mode=OneWay}"/>
-                    <Run Text="  |  "/>
-                    <Run Text="{Binding MlSummary, Mode=OneWay}"/>
+                    <Run Text=" · "/>
+                    <Run Text="{Binding MlSummary, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </TextBlock>
-            </StackPanel>
+            </WrapPanel>
         </Border>
 
-        <skia:SKElement Name="SolidCanvas" Grid.Row="1" PaintSurface="OnPaintSolid"
-                        MouseWheel="OnCanvasWheel" Margin="4,0,4,0"/>
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="2" ClipToBounds="True">
+            <skia:SKElement Name="SolidCanvas" PaintSurface="OnPaintSolid" MouseWheel="OnCanvasWheel"/>
+        </Border>
 
-        <TextBlock Grid.Row="2" Margin="10,2" FontSize="11"
-                   Foreground="{StaticResource TextSecondaryBrush}"
+        <TextBlock Grid.Row="2" Margin="2,4,0,0" FontSize="10"
+                   Foreground="{StaticResource TextMutedBrush}"
                    Text="{Binding StatusText}"/>
     </Grid>
 </UserControl>

@@ -6,58 +6,247 @@
         xmlns:viewmodels="clr-namespace:StarSensing.Dashboard.ViewModels"
         xmlns:views="clr-namespace:StarSensing.Dashboard.Views"
         mc:Ignorable="d"
-        Title="STAR_SENSING Dashboard" Height="1040" Width="1920" WindowState="Maximized">
+        Title="STAR_SENSING Dashboard"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="{StaticResource UiFont}"
+        Height="900" Width="1600"
+        MinWidth="1120" MinHeight="680"
+        WindowState="Maximized">
     <Window.DataContext>
         <viewmodels:MainViewModel/>
     </Window.DataContext>
-    <Grid>
+
+    <Grid Background="{StaticResource BgBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="48"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="30"/>
+            <RowDefinition Height="28"/>
         </Grid.RowDefinitions>
-        
-        <Grid>
+
+        <!-- ═══ Top Command Header ═══ -->
+        <Border Grid.Row="0" Background="{StaticResource PanelBgBrush}"
+                BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,0,1"
+                Padding="12,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="☰" Command="{Binding ToggleSidebarCommand}"
+                            Width="32" Height="30" Padding="0" Margin="0,0,10,0"
+                            ToolTip="Collapse / expand sidebar"/>
+                    <Ellipse Width="9" Height="9" Fill="{StaticResource NeonCyanBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="STAR_SENSING" Foreground="{StaticResource NeonCyanBrush}"
+                               FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <TextBlock Text="RF COMMAND" Foreground="{StaticResource TextMutedBrush}"
+                               FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,2,0,0"/>
+                </StackPanel>
+
+                <!-- Live Status Badges -->
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0">
+                    <Border Style="{StaticResource StatusPill}">
+                        <TextBlock Text="{Binding EngineBadge}" FontSize="10" FontWeight="SemiBold" FontFamily="{StaticResource MonoFont}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsEngineOnline}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource SuccessGreenBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+                    <Border Style="{StaticResource StatusPill}">
+                        <TextBlock Text="{Binding MlBadge}" FontSize="10" FontFamily="{StaticResource MonoFont}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPythonActive}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+                    <Border Style="{StaticResource StatusPill}">
+                        <TextBlock Text="{Binding RateBadge}" FontSize="10" FontFamily="{StaticResource MonoFont}"
+                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                    </Border>
+                    <Border Style="{StaticResource StatusPill}">
+                        <TextBlock Text="{Binding LocationBadge}" FontSize="10" FontWeight="SemiBold" FontFamily="{StaticResource MonoFont}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource SuccessGreenBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsLocationUncertain}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+                </WrapPanel>
+
+                <!-- Audio Toggles -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="RF Alerts" IsChecked="{Binding SoundEnabled, Mode=TwoWay}"
+                              Margin="0,0,12,0" ToolTip="Play chime when new/weak Wi-Fi signals appear"/>
+                    <CheckBox Content="UI Clicks" IsChecked="{Binding ClickSoundEnabled, Mode=TwoWay}"
+                              Foreground="{StaticResource TextSecondaryBrush}" ToolTip="Play button click tone (off by default)"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ═══ Main Body: Collapsible Left Rail + View Content ═══ -->
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{Binding SidebarWidth, Mode=OneWay}"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="STAR_SENSING Dashboard" Foreground="{StaticResource NeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="6,4"/>
-            <CheckBox Grid.Column="1" Content="Sound" IsChecked="{Binding SoundEnabled, Mode=TwoWay}"
-                      VerticalAlignment="Center" Margin="0,0,16,0"
-                      Foreground="{StaticResource TextSecondaryBrush}"/>
+
+            <!-- Collapsible Left Navigation Rail -->
+            <Border Grid.Column="0" Background="{StaticResource PanelBgBrush}"
+                    BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,1,0">
+                <DockPanel LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Bottom" Text=".NET 10 · 30 FPS UI"
+                               FontSize="10" FontFamily="{StaticResource MonoFont}"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               Margin="14,10" Visibility="{Binding SidebarLabelVisibility}"/>
+
+                    <StackPanel Margin="0,10,0,0">
+                        <TextBlock Text="SENSING" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" Margin="16,4,0,6"
+                                   Visibility="{Binding SidebarLabelVisibility}"/>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     IsChecked="True" Tag="0" Checked="OnNavRadioChecked"
+                                     ToolTip="Signal Monitor">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="◉" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Signal Monitor" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="1" Checked="OnNavRadioChecked"
+                                     ToolTip="Heatmap (Channel &amp; Spatial 3D)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="▦" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Heatmap" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="2" Checked="OnNavRadioChecked"
+                                     ToolTip="Radar Sweep">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="◎" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Radar" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="3" Checked="OnNavRadioChecked"
+                                     ToolTip="Area Map (3D APs &amp; Calibration)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="◈" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Area Map" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="4" Checked="OnNavRadioChecked"
+                                     ToolTip="SolidView 3D Waveforms">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="▤" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="SolidView" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="5" Checked="OnNavRadioChecked"
+                                     ToolTip="Motion &amp; SQL Replay">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="◷" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Motion" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <Separator Margin="12,12,12,8"/>
+                        <TextBlock Text="UTILITIES" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" Margin="16,2,0,6"
+                                   Visibility="{Binding SidebarLabelVisibility}"/>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="6" Checked="OnNavRadioChecked"
+                                     ToolTip="Wi-Fi Operations &amp; Diagnostics">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⚙" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Operations" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Content Host (tab headers hidden; keeps TabItem automation & exact 7 views) -->
+            <TabControl Grid.Column="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+                        Background="{StaticResource BgBrush}" BorderThickness="0">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <ContentPresenter ContentSource="SelectedContent"/>
+                    </ControlTemplate>
+                </TabControl.Template>
+                <TabItem Header="Signal Monitor">
+                    <views:SignalMonitorView DataContext="{Binding SignalMonitorVM}"/>
+                </TabItem>
+                <TabItem Header="Heatmap">
+                    <views:HeatmapView DataContext="{Binding HeatmapVM}"/>
+                </TabItem>
+                <TabItem Header="Radar">
+                    <views:RadarView DataContext="{Binding RadarVM}"/>
+                </TabItem>
+                <TabItem Header="Area Map">
+                    <views:AreaMapView DataContext="{Binding AreaMapVM}"/>
+                </TabItem>
+                <TabItem Header="SolidView">
+                    <views:SolidView DataContext="{Binding SolidViewVM}"/>
+                </TabItem>
+                <TabItem Header="Motion">
+                    <views:MotionView DataContext="{Binding MotionVM}"/>
+                </TabItem>
+                <TabItem Header="Operations">
+                    <views:NetworkOpsView DataContext="{Binding NetworkOpsVM}"/>
+                </TabItem>
+            </TabControl>
         </Grid>
 
-        <!-- Simple tab control for views -->
-        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
-            <TabItem Header="Signal Monitor" Foreground="{StaticResource TextPrimaryBrush}">
-                <views:SignalMonitorView DataContext="{Binding SignalMonitorVM}"/>
-            </TabItem>
-            <TabItem Header="Heatmap" Foreground="{StaticResource TextPrimaryBrush}">
-                <views:HeatmapView DataContext="{Binding HeatmapVM}"/>
-            </TabItem>
-            <TabItem Header="Radar" Foreground="{StaticResource TextPrimaryBrush}">
-                <views:RadarView DataContext="{Binding RadarVM}"/>
-            </TabItem>
-            <TabItem Header="Area Map" Foreground="{StaticResource TextPrimaryBrush}">
-                <views:AreaMapView DataContext="{Binding AreaMapVM}"/>
-            </TabItem>
-            <TabItem Header="SolidView" Foreground="{StaticResource TextPrimaryBrush}">
-                <views:SolidView DataContext="{Binding SolidViewVM}"/>
-            </TabItem>
-            <TabItem Header="Motion" Foreground="{StaticResource TextPrimaryBrush}">
-                <views:MotionView DataContext="{Binding MotionVM}"/>
-            </TabItem>
-            <TabItem Header="Operations" Foreground="{StaticResource TextPrimaryBrush}">
-                <views:NetworkOpsView DataContext="{Binding NetworkOpsVM}"/>
-            </TabItem>
-        </TabControl>
-
-        <!-- Status bar -->
-        <Border Grid.Row="2" Background="{StaticResource PanelBgBrush}">
-            <StackPanel Orientation="Horizontal" Margin="10,0">
-                <TextBlock Text="{Binding ConnectionStatus}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-            </StackPanel>
+        <!-- ═══ Bottom Status Strip ═══ -->
+        <Border Grid.Row="2" Background="#0A101E"
+                BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,1,0,0" Padding="12,0">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="Rendering FPS ≠ RF scan rate (~0.2–0.5 Hz commodity RSSI)"
+                           Foreground="{StaticResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding ConnectionStatus}" Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="11" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
         </Border>
     </Grid>
 </Window>

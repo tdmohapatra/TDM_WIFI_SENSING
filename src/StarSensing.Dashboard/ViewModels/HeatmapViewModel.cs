@@ -21,6 +21,7 @@ public partial class HeatmapViewModel : ObservableObject
     private readonly TimeRangeService _timeRange;
     private readonly HistoricalTimelineService _timeline;
     private readonly SensingDataService _data;
+    private readonly MeasurementStreamService? _sharedMeasurements;
     private readonly SpatialMemoryStore _spatialMemory = new();
 
     public event Action<MeasurementBatch>? OnDataReceived;
@@ -73,7 +74,7 @@ public partial class HeatmapViewModel : ObservableObject
     private double _occupancyConfidence;
 
     [ObservableProperty]
-    private double _viewportMeters = 6.0;
+    private double _viewportMeters = 15.0;
 
     [ObservableProperty]
     private string? _selectedZoneId;
@@ -90,9 +91,37 @@ public partial class HeatmapViewModel : ObservableObject
     [ObservableProperty]
     private int _spatialStreamMs = 50;
 
+    [ObservableProperty]
+    private bool _showAps = true;
+
+    [ObservableProperty]
+    private bool _showZones = true;
+
+    [ObservableProperty]
+    private bool _showTrails = true;
+
+    [ObservableProperty]
+    private bool _showDisturbances = true;
+
+    [ObservableProperty]
+    private double _confidenceThreshold = 0.05;
+
+    [ObservableProperty]
+    private double _trailDurationSeconds = TrailMaxAgeSeconds;
+
+    [ObservableProperty]
+    private string _locationStatus = "LOCATION UNCERTAIN";
+
+    [ObservableProperty]
+    private string _freshnessText = "Waiting for fresh scan...";
+
+    [ObservableProperty]
+    private string _modelHealthText = "ML: waiting";
+
     public ObservableCollection<SpatialApRow> ApPoints { get; } = new();
     public ObservableCollection<SpatialBlockZone> BlockZones { get; } = new();
     public ObservableCollection<SpatialHotspot> CommonHotspots { get; } = new();
+    public ObservableCollection<RfDisturbanceMsg> ActiveDisturbances { get; } = new();
 
     public ICollectionView ApPointsView { get; }
 
@@ -108,7 +137,7 @@ public partial class HeatmapViewModel : ObservableObject
     public const int TimeSteps = 60;
     public const double MinViewportMeters = 0.1;
     public const double MaxViewportMeters = 50.0;
-    public const double DefaultViewportMeters = 6.0;
+    public const double DefaultViewportMeters = 15.0;
 
     private Dictionary<string, double> _routerBearings = new(StringComparer.OrdinalIgnoreCase);
 
@@ -122,7 +151,8 @@ public partial class HeatmapViewModel : ObservableObject
         BearingStoreService? bearingStore,
         TimeRangeService timeRange,
         HistoricalTimelineService timeline,
-        SensingDataService data)
+        SensingDataService data,
+        MeasurementStreamService? sharedMeasurements = null)
     {
         _grpc = grpc;
         _filter = filter;
@@ -131,10 +161,14 @@ public partial class HeatmapViewModel : ObservableObject
         _timeRange = timeRange;
         _timeline = timeline;
         _data = data;
+        _sharedMeasurements = sharedMeasurements;
         ApPointsView = CollectionViewSource.GetDefaultView(ApPoints);
         ApPointsView.SortDescriptions.Add(new SortDescription(nameof(SpatialApRow.Activity), ListSortDirection.Descending));
         ApPointsView.Filter = FilterApRow;
-        _ = SubscribeToMeasurements();
+        if (_sharedMeasurements != null)
+            _sharedMeasurements.BatchReceived += HandleSharedBatch;
+        else
+            _ = SubscribeToMeasurements();
         _ = LoadRouterPositionsAsync();
         envStream.StateReceived += OnEnvironmentState;
         _timeline.FrameChanged += OnHistoricalFrame;
@@ -203,12 +237,19 @@ public partial class HeatmapViewModel : ObservableObject
         BlockZonesUpdated?.Invoke();
     }
 
+    private void HandleSharedBatch(MeasurementBatch batch)
+    {
+        if (!_timeRange.IsLiveMode) return;
+        OnDataReceived?.Invoke(batch);
+    }
+
     public void TickMotionTrails(float dt)
     {
+        double maxAge = Math.Max(5.0, TrailDurationSeconds);
         for (int i = MotionTrails.Count - 1; i >= 0; i--)
         {
             MotionTrails[i].Age += dt;
-            if (MotionTrails[i].Age > TrailMaxAgeSeconds)
+            if (MotionTrails[i].Age > maxAge)
                 MotionTrails.RemoveAt(i);
         }
     }
@@ -262,6 +303,29 @@ public partial class HeatmapViewModel : ObservableObject
             CnnActivityScore = frame.CnnActivityScore * 100.0;
             MotionConfidence = frame.MotionConfidence * 100.0;
             OccupancyConfidence = frame.OccupancyConfidence * 100.0;
+            LocationStatus = frame.LocationStatus;
+            FreshnessText = frame.EffectiveSampleRateHz > 0
+                ? $"Replay · {frame.EffectiveSampleRateHz:F2} Hz · {frame.FreshApCount} fresh"
+                : $"Replay · {frame.Source}";
+            ModelHealthText = string.IsNullOrWhiteSpace(frame.ModelHealth) ? $"ML: {frame.Source}" : $"ML: {frame.ModelHealth}";
+            ActiveDisturbances.Clear();
+            foreach (var d in frame.Disturbances)
+            {
+                ActiveDisturbances.Add(new RfDisturbanceMsg
+                {
+                    Id = d.DisturbanceId,
+                    Bssid = d.Bssid,
+                    Label = d.Label,
+                    X = d.X,
+                    Y = d.Y,
+                    Score = d.Score,
+                    AttenuationDb = d.AttenuationDb,
+                    SupportingApCount = d.SupportingApCount,
+                    IsPersistent = d.IsPersistent,
+                    DurationMs = d.DurationMs,
+                    IsUncertain = d.IsUncertain
+                });
+            }
             UpdateBlockZonesFromStored(frame.Zones);
             BuildActivitySplatsFromHistory(frame);
             if (SpatialMode)
@@ -277,6 +341,15 @@ public partial class HeatmapViewModel : ObservableObject
         {
             MotionConfidence = state.MotionConfidence * 100.0;
             OccupancyConfidence = state.OccupancyConfidence * 100.0;
+            LocationStatus = string.IsNullOrWhiteSpace(state.LocationStatus) ? "LOCATION UNCERTAIN" : state.LocationStatus;
+            FreshnessText = state.EffectiveSampleRateHz > 0
+                ? $"{state.EffectiveSampleRateHz:F2} Hz · {state.FreshApCount} fresh / {state.DuplicateApCount} cached"
+                : $"{state.FreshApCount} fresh / {state.DuplicateApCount} cached";
+            string src = string.IsNullOrWhiteSpace(state.Source) ? "Unknown" : state.Source;
+            ModelHealthText = string.IsNullOrWhiteSpace(state.ModelHealth) ? src : $"{src} · {state.ModelHealth}";
+            ActiveDisturbances.Clear();
+            foreach (var d in state.Disturbances)
+                ActiveDisturbances.Add(d);
             UpdateBlockZonesFromLive(state.Zones);
             BuildActivitySplatsFromLive(state);
             double peak = BlockZones.Count > 0
@@ -300,7 +373,7 @@ public partial class HeatmapViewModel : ObservableObject
                 _spatialMemory.AccumulateMotion(z.X, z.Y, motion, 4);
         }
 
-        AccumulateObstaclesFromSignals(state.Signals);
+        AccumulateObstaclesFromSignals(state);
 
         foreach (var s in state.Signals)
         {
@@ -308,7 +381,7 @@ public partial class HeatmapViewModel : ObservableObject
             if (motion < 0.06) continue;
             var (x, y) = GetPosition(s.Bssid);
             _spatialMemory.AccumulateMotion(x, y, motion * 0.65, 2);
-            AddPrecisionTrail($"sig-{s.Bssid}", x, y, (float)motion, false);
+            AddPrecisionTrail($"sig-{s.Bssid}", x, y, (float)motion, false, false, false, "Measured activity");
         }
 
         RefreshCommonHotspots();
@@ -316,12 +389,23 @@ public partial class HeatmapViewModel : ObservableObject
         SpatialMemoryUpdated?.Invoke();
     }
 
-    private void AccumulateObstaclesFromSignals(IEnumerable<ProcessedSignalMsg> signals)
+    private void AccumulateObstaclesFromSignals(EnvironmentStateMsg state)
     {
+        // Prefer conservative server-side RF disturbance observations when present.
+        if (state.Disturbances.Count > 0)
+        {
+            foreach (var d in state.Disturbances)
+            {
+                _spatialMemory.AccumulateObstacle(d.X, d.Y, d.Score, 3, d.IsPersistent);
+                AddPrecisionTrail($"dist-{d.Bssid}", d.X, d.Y, (float)d.Score, true, true, d.IsUncertain, d.Label);
+            }
+            return;
+        }
+
         const double txPower = -40.0;
         const double n = 2.7;
 
-        foreach (var s in signals)
+        foreach (var s in state.Signals)
         {
             var net = _filter.GetNetwork(s.Bssid);
             double distance = net?.DistanceMeters ?? EstimateDistanceFromRssi(s.RawRssi);
@@ -334,8 +418,8 @@ public partial class HeatmapViewModel : ObservableObject
             double ox = 0.5 + (apX - 0.5) * t;
             double oy = 0.5 + (apY - 0.5) * t;
             double strength = Math.Clamp(excessLoss / 35.0, 0.08, 1.0);
-            _spatialMemory.AccumulateObstacle(ox, oy, strength, 3);
-            AddPrecisionTrail($"obs-{s.Bssid}", ox, oy, (float)strength, true);
+            _spatialMemory.AccumulateObstacle(ox, oy, strength, 3, isPersistent: false);
+            AddPrecisionTrail($"obs-{s.Bssid}", ox, oy, (float)strength, true, true, true, "RF DISTURBANCE");
         }
     }
 
@@ -502,7 +586,11 @@ public partial class HeatmapViewModel : ObservableObject
                 MotionPct = Math.Clamp(z.MotionConfidence * 100.0, 0, 100),
                 OccupancyPct = Math.Clamp(z.OccupancyConfidence * 100.0, 0, 100),
                 DistanceMeters = dist,
-                BearingDeg = bearing
+                BearingDeg = bearing,
+                Uncertainty = z.Uncertainty,
+                IsUncertain = z.IsUncertain,
+                StatusLabel = string.IsNullOrWhiteSpace(z.StatusLabel) ? (z.IsUncertain ? "LOCATION UNCERTAIN" : "ACTIVE") : z.StatusLabel,
+                SupportingApCount = z.SupportingApCount
             });
         }
 
@@ -525,7 +613,11 @@ public partial class HeatmapViewModel : ObservableObject
                 MotionPct = Math.Clamp(z.MotionConfidence * 100.0, 0, 100),
                 OccupancyPct = Math.Clamp(z.OccupancyConfidence * 100.0, 0, 100),
                 DistanceMeters = dist,
-                BearingDeg = bearing
+                BearingDeg = bearing,
+                Uncertainty = z.Uncertainty,
+                IsUncertain = z.IsUncertain,
+                StatusLabel = string.IsNullOrWhiteSpace(z.StatusLabel) ? (z.IsUncertain ? "LOCATION UNCERTAIN" : "ACTIVE") : z.StatusLabel,
+                SupportingApCount = z.SupportingApCount
             });
         }
 
@@ -563,7 +655,7 @@ public partial class HeatmapViewModel : ObservableObject
             }
 
             if (z.MotionPct >= 3 || moved)
-                AddPrecisionTrail(z.ZoneId, z.NormalizedX, z.NormalizedY, (float)Math.Clamp(z.MotionPct / 100.0, 0.04, 1), false);
+                AddPrecisionTrail(z.ZoneId, z.NormalizedX, z.NormalizedY, (float)Math.Clamp(z.MotionPct / 100.0, 0.04, 1), false, true, z.IsUncertain, z.StatusLabel);
 
             _lastZonePos[z.ZoneId] = (z.NormalizedX, z.NormalizedY);
         }
@@ -572,7 +664,7 @@ public partial class HeatmapViewModel : ObservableObject
             MotionTrails.RemoveAt(0);
     }
 
-    private void AddPrecisionTrail(string id, double nx, double ny, float strength, bool isObstacle)
+    private void AddPrecisionTrail(string id, double nx, double ny, float strength, bool isObstacle, bool isInferred = false, bool isUncertain = false, string label = "")
     {
         MotionTrails.Add(new MotionTrailSample
         {
@@ -582,7 +674,11 @@ public partial class HeatmapViewModel : ObservableObject
             Strength = strength,
             Age = 0f,
             Sequence = ++_trailSequence,
-            IsObstacle = isObstacle
+            IsObstacle = isObstacle,
+            IsInferred = isInferred,
+            IsUncertain = isUncertain,
+            Label = label,
+            TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
         });
     }
 

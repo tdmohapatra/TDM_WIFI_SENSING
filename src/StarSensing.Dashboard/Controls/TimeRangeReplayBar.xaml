@@ -1,0 +1,36 @@
+<UserControl x:Class="StarSensing.Dashboard.Controls.TimeRangeReplayBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource CardBorder}" Padding="8,5" Background="#0A1120">
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="Live" Click="OnLiveClick" Padding="9,3" Margin="0,0,4,2"
+                    ToolTip="Stream live data"/>
+            <Button Content="History" Click="OnHistoryClick" Padding="9,3" Margin="0,0,8,2"
+                    ToolTip="Replay stored SQL history"/>
+            <Button Content="5m" Click="OnRange5m" Padding="7,3" Margin="0,0,2,2"/>
+            <Button Content="15m" Click="OnRange15m" Padding="7,3" Margin="0,0,2,2"/>
+            <Button Content="30m" Click="OnRange30m" Padding="7,3" Margin="0,0,2,2"/>
+            <Button Content="1h" Click="OnRange1h" Padding="7,3" Margin="0,0,2,2"/>
+            <Button Content="24h" Click="OnRange24h" Padding="7,3" Margin="0,0,8,2"/>
+            <Button Content="▶" Name="PlayBtn" Click="OnPlayClick" Width="30" Padding="4,3" Margin="0,0,2,2"
+                    Foreground="{StaticResource SuccessGreenBrush}" ToolTip="Play loaded frames"/>
+            <Button Content="⏸" Click="OnPauseClick" Width="30" Padding="4,3" Margin="0,0,2,2"
+                    ToolTip="Pause replay"/>
+            <Button Content="⏹" Click="OnStopClick" Width="30" Padding="4,3" Margin="0,0,4,2"
+                    Foreground="{StaticResource DangerRedBrush}" ToolTip="Stop replay"/>
+            <Button Content="Reload SQL" Click="OnReloadClick" Padding="9,3" Margin="0,0,8,2"
+                    Style="{StaticResource SuccessButton}" ToolTip="Query SQL Server history for the selected window"/>
+            <Slider Width="130" Minimum="0" Maximum="100" VerticalAlignment="Center" Margin="0,0,8,2"
+                    Value="{Binding Timeline.ScrubPosition, Mode=TwoWay}"
+                    ToolTip="Scrub historical timeline"/>
+            <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                       FontFamily="{StaticResource MonoFont}">
+                <Run Text="{Binding TimeRange.ModeLabel, Mode=OneWay}" Foreground="{StaticResource NeonCyanBrush}"/>
+                <Run Text=" · "/>
+                <Run Text="{Binding Timeline.FrameCount, Mode=OneWay}"/>
+                <Run Text=" fr · "/>
+                <Run Text="{Binding Timeline.TimeText, Mode=OneWay}"/>
+            </TextBlock>
+        </WrapPanel>
+    </Border>
+</UserControl>

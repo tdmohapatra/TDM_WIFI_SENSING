@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -25,25 +26,21 @@ public partial class WifiProfileItem : ObservableObject
 {
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private string _authentication = string.Empty;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PasswordDisplay))]
-    private string _password = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PasswordDisplay))]
-    private bool _passwordVisible;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PasswordDisplay))]
-    private bool _passwordLoaded;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(PasswordDisplay))] private string _password = string.Empty;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(PasswordDisplay))] private bool _passwordVisible;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(PasswordDisplay))] private bool _passwordLoaded;
 
     public string PasswordDisplay => PasswordVisible ? (PasswordLoaded ? Password : "(not loaded)") : "••••••••";
 }
 
 public partial class NetworkOpsViewModel : ObservableObject
 {
+    private static readonly Regex SafeHostRegex = new(@"^[a-zA-Z0-9.\-:]+$", RegexOptions.Compiled);
+
     public ObservableCollection<WifiNetworkItem> AvailableNetworks { get; } = new();
     public ObservableCollection<WifiProfileItem> SavedProfiles { get; } = new();
+
+    public event Action<string>? PasswordLoadedToForm;
 
     [ObservableProperty] private WifiNetworkItem? _selectedNetwork;
     [ObservableProperty] private WifiProfileItem? _selectedProfile;
@@ -51,7 +48,7 @@ public partial class NetworkOpsViewModel : ObservableObject
     [ObservableProperty] private string _statusText = "Idle";
     [ObservableProperty] private string _currentConnection = "Not connected";
     [ObservableProperty] private string _connectedBssid = string.Empty;
-    [ObservableProperty] private string _commandOutput = "Run a command to see output here...";
+    [ObservableProperty] private string _commandOutput = "Run a diagnostic command to see output here...";
     [ObservableProperty] private string _pingTarget = "8.8.8.8";
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _showPasswordEntry = true;
@@ -67,7 +64,10 @@ public partial class NetworkOpsViewModel : ObservableObject
     partial void OnSelectedProfileChanged(WifiProfileItem? value)
     {
         if (value != null && value.PasswordLoaded)
+        {
             Password = value.Password;
+            PasswordLoadedToForm?.Invoke(value.Password);
+        }
     }
 
     [RelayCommand]
@@ -97,14 +97,8 @@ public partial class NetworkOpsViewModel : ObservableObject
             });
             StatusText = $"Found {parsed.Count} BSS entries";
         }
-        catch (Exception ex)
-        {
-            StatusText = $"Scan failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusText = $"Scan failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -122,53 +116,32 @@ public partial class NetworkOpsViewModel : ObservableObject
             });
             StatusText = $"Loaded {names.Count} saved profiles";
         }
-        catch (Exception ex)
-        {
-            StatusText = $"Profile list failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusText = $"Profile list failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task ShowProfilePasswordAsync()
     {
-        if (SelectedProfile == null)
-        {
-            StatusText = "Select a saved profile first.";
-            return;
-        }
-
+        if (SelectedProfile == null) { StatusText = "Select a saved profile first."; return; }
         IsBusy = true;
         StatusText = $"Loading password for {SelectedProfile.Name}...";
         try
         {
             var profile = await WifiOperationsService.LoadProfileAsync(SelectedProfile.Name);
-            if (profile == null)
-            {
-                StatusText = "Could not read profile (run Dashboard as same user who saved it).";
-                return;
-            }
-
+            if (profile == null) { StatusText = "Could not read profile (run Dashboard as same user who saved it)."; return; }
             SelectedProfile.Authentication = profile.Authentication;
             SelectedProfile.Password = profile.Password;
             SelectedProfile.PasswordLoaded = profile.PasswordLoaded;
             SelectedProfile.PasswordVisible = true;
             Password = profile.Password;
+            PasswordLoadedToForm?.Invoke(profile.Password);
             StatusText = profile.PasswordLoaded
                 ? $"Password loaded for {SelectedProfile.Name}"
                 : $"Profile {SelectedProfile.Name} has no stored key (enterprise/open).";
         }
-        catch (Exception ex)
-        {
-            StatusText = $"Password read failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusText = $"Password read failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -180,14 +153,29 @@ public partial class NetworkOpsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ConnectAsync()
+    private void CopyProfilePassword()
     {
-        if (SelectedNetwork == null)
+        if (SelectedProfile?.PasswordLoaded != true || string.IsNullOrEmpty(SelectedProfile.Password))
         {
-            StatusText = "Select a scanned network first.";
+            StatusText = "Load a profile password before copying.";
             return;
         }
+        try { Clipboard.SetText(SelectedProfile.Password); StatusText = "Password copied to clipboard."; }
+        catch (Exception ex) { StatusText = $"Copy failed: {ex.Message}"; }
+    }
 
+    [RelayCommand]
+    private void CopyCommandOutput()
+    {
+        if (string.IsNullOrWhiteSpace(CommandOutput)) return;
+        try { Clipboard.SetText(CommandOutput); StatusText = "Console output copied to clipboard."; }
+        catch (Exception ex) { StatusText = $"Copy failed: {ex.Message}"; }
+    }
+
+    [RelayCommand]
+    private async Task ConnectAsync()
+    {
+        if (SelectedNetwork == null) { StatusText = "Select a scanned network first."; return; }
         IsBusy = true;
         var ssid = SelectedNetwork.Ssid;
         StatusText = $"Connecting to {ssid}...";
@@ -196,51 +184,32 @@ public partial class NetworkOpsViewModel : ObservableObject
             string pwd = Password;
             if (string.IsNullOrEmpty(pwd) && SelectedProfile?.PasswordLoaded == true)
                 pwd = SelectedProfile.Password;
-
             CommandOutput = await WifiOperationsService.ConnectAsync(ssid, SelectedNetwork.IsSecured, pwd);
             await Task.Delay(1500);
             await RefreshCurrentConnectionAsync();
             StatusText = $"Connect requested for {ssid}";
         }
-        catch (Exception ex)
-        {
-            StatusText = $"Connect failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusText = $"Connect failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task ConnectFromProfileAsync()
     {
-        if (SelectedProfile == null)
-        {
-            StatusText = "Select a saved profile.";
-            return;
-        }
-
+        if (SelectedProfile == null) { StatusText = "Select a saved profile."; return; }
         IsBusy = true;
         try
         {
             if (!SelectedProfile.PasswordLoaded)
                 await ShowProfilePasswordAsync();
-
             CommandOutput = await WifiOperationsService.RunCommandAsync("netsh",
                 $"wlan connect name=\"{SelectedProfile.Name.Replace("\"", "\\\"")}\"");
             await Task.Delay(1500);
             await RefreshCurrentConnectionAsync();
             StatusText = $"Connected using profile {SelectedProfile.Name}";
         }
-        catch (Exception ex)
-        {
-            StatusText = $"Connect failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusText = $"Connect failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -254,14 +223,8 @@ public partial class NetworkOpsViewModel : ObservableObject
             await RefreshCurrentConnectionAsync();
             StatusText = "Disconnected";
         }
-        catch (Exception ex)
-        {
-            StatusText = $"Disconnect failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusText = $"Disconnect failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -270,12 +233,7 @@ public partial class NetworkOpsViewModel : ObservableObject
         if (SelectedNetwork == null) return;
         var match = SavedProfiles.FirstOrDefault(p =>
             string.Equals(p.Name, SelectedNetwork.Ssid, StringComparison.OrdinalIgnoreCase));
-        if (match == null)
-        {
-            StatusText = "No saved profile matches this SSID.";
-            return;
-        }
-
+        if (match == null) { StatusText = "No saved profile matches this SSID."; return; }
         SelectedProfile = match;
         await ShowProfilePasswordAsync();
     }
@@ -293,10 +251,7 @@ public partial class NetworkOpsViewModel : ObservableObject
                     : "Not connected";
             });
         }
-        catch
-        {
-            CurrentConnection = "Unknown";
-        }
+        catch { CurrentConnection = "Unknown"; }
     }
 
     [RelayCommand] private Task ShowInterfaces() => RunIntoOutput("netsh", "wlan show interfaces");
@@ -305,7 +260,18 @@ public partial class NetworkOpsViewModel : ObservableObject
     [RelayCommand] private Task ShowDrivers() => RunIntoOutput("netsh", "wlan show drivers");
     [RelayCommand] private Task IpConfig() => RunIntoOutput("ipconfig", "/all");
     [RelayCommand] private Task FlushDns() => RunIntoOutput("ipconfig", "/flushdns");
-    [RelayCommand] private Task Ping() => RunIntoOutput("ping", $"-n 4 {PingTarget}");
+
+    [RelayCommand]
+    private Task Ping()
+    {
+        var target = (PingTarget ?? "").Trim();
+        if (string.IsNullOrEmpty(target) || target.Length > 253 || !SafeHostRegex.IsMatch(target))
+        {
+            StatusText = "Invalid ping target (use IPv4, IPv6, or hostname).";
+            return Task.CompletedTask;
+        }
+        return RunIntoOutput("ping", $"-n 4 {target}");
+    }
 
     private async Task RunIntoOutput(string exe, string args)
     {
@@ -316,14 +282,7 @@ public partial class NetworkOpsViewModel : ObservableObject
             CommandOutput = await WifiOperationsService.RunCommandAsync(exe, args);
             StatusText = "Done";
         }
-        catch (Exception ex)
-        {
-            CommandOutput = ex.Message;
-            StatusText = "Command failed";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { CommandOutput = ex.Message; StatusText = "Command failed"; }
+        finally { IsBusy = false; }
     }
 }

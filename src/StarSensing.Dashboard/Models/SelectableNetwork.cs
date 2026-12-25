@@ -107,6 +107,21 @@ public partial class SelectableNetwork : ObservableObject
     [NotifyPropertyChangedFor(nameof(AnomalyText))]
     private bool _isAnomaly;
 
+    [ObservableProperty]
+    private bool _isFresh = true;
+
+    [ObservableProperty]
+    private long _sampleAgeMs;
+
+    [ObservableProperty]
+    private double _baselineRssi;
+
+    [ObservableProperty]
+    private string _disturbanceLabel = "STABLE";
+
+    [ObservableProperty]
+    private double _effectiveSampleRateHz;
+
     /// <summary>Compass bearing: 0=N, 90=E, clockwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DirectionText))]
