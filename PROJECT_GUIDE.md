@@ -2,7 +2,7 @@
 
 > **For AI agents and developers:** Read this file **first** before searching the codebase for any STAR_SENSING task. It maps features → files, data flows, and common change locations.
 
-Last updated: 2026-12-26 (v3.6.0 — .NET 10 + V3 Option B UI + V3.5 Live Sensing + Control Center Launcher)
+Last updated: 2026-12-26 (v3.7.0 — .NET 10 + Live Sensing + Environment Digital Twin + Setup Wizard Launcher)
 
 ---
 
@@ -13,7 +13,7 @@ STAR_SENSING is a **Wi-Fi passive sensing** stack for Windows:
 1. **Engine** (.NET 10) polls Windows Wi-Fi APIs (~50 ms loop; fresh OS scans occur ~0.2–0.5 Hz) with freshness/duplicate tracking.
 2. **Python** (optional, port 5051) runs ML signal processing — motion detection, LSTM/CNN scores, spatial zones, RF disturbances, anomalies.
 3. **SQL Server** stores raw scans, ML features, motion events, zones, RF disturbances, and saved map locations.
-4. **Dashboard** (WPF .NET 10) visualizes live streams and historical replay via the default **Live Sensing Command Center** plus all **7 original tabs** (`Signal Monitor`, `Heatmap`, `Radar`, `Area Map`, `SolidView`, `Motion`, `Operations`).
+4. **Dashboard** (WPF .NET 10) visualizes live streams and historical replay via the default **Live Sensing Command Center**, **Environment Digital Twin** (2D/3D room editor & overlays), and all **7 original tabs** (`Signal Monitor`, `Heatmap`, `Radar`, `Area Map`, `SolidView`, `Motion`, `Operations`).
 
 ---
 
@@ -37,7 +37,7 @@ STAR_SENSING/
 | `StarSensing.Core` | `net10.0` | Proto source of truth, C# models, interfaces |
 | `StarSensing.Engine` | `net10.0` | Background scan loop, freshness tracking, persistence, gRPC `:5050` |
 | `StarSensing.Dashboard` | `net10.0-windows10.0.19041.0` | WPF client (Obsidian Command Center, Live Sensing + 7 tabs), direct SQL for locations/replay |
-| `StarSensing.Launcher` | `net10.0-windows10.0.19041.0` | WPF Control Center UI (Start/Stop All or per-service, live logs, Dev/Portable auto-detect) |
+| `StarSensing.Launcher` | `net10.0-windows10.0.19041.0` | WPF Control Center UI (Start/Stop All, SQL Server Setup, Python ML Setup, Diagnostics, DPAPI secrets) |
 | `StarSensing.Python` | Python 3.10+ venv | gRPC ML server `:5051`, model training |
 | `tests/StarSensing.Tests` | `net10.0-windows10.0.19041.0` | xUnit automated tests |
 
@@ -334,7 +334,17 @@ Regenerated C# stubs: `StarSensing.Core` build output. Python stubs: `src/StarSe
 
 ## 12. Dashboard Workspaces — Features & Files
 
-Defined in `Views/MainWindow.xaml` (`Live Sensing` opens by default at index `0`; all 7 original tabs remain at indices `1–7`).
+Defined in `Views/MainWindow.xaml` (`Live Sensing` opens by default at index `0`; 7 original tabs at `1–7`; `Environment Digital Twin` at index `8`).
+
+### Environment Digital Twin (v3.7.0)
+
+| | |
+|---|---|
+| **View** | `Views/EnvironmentDigitalTwinView.xaml` (+ `.xaml.cs` — SkiaSharp 2D Floor Plan & 3D room editor, paused when hidden, `Cleanup()`) |
+| **ViewModel** | `ViewModels/EnvironmentDigitalTwinViewModel.cs` |
+| **Models / Store** | `Models/EnvironmentMap.cs`, `EnvironmentFloor.cs`, `EnvironmentWall.cs`, `EnvironmentObject.cs`, `Services/EnvironmentMapService.cs` (`%LOCALAPPDATA%\StarSensing\environments\`) |
+| **Features** | User-defined rooms/walls/doors/windows/furniture/obstacles, Undo/Redo (30 steps), atomic JSON save/load/duplicate/import/export, 7 layers, estimated RF coverage, probabilistic zones, conservative disturbances + manual object link, shared `TimeRangeReplayBar` |
+| **Docs** | `docs/ENVIRONMENT_DIGITAL_TWIN.md` |
 
 ### Live Sensing (V3.5 Default Workspace)
 
@@ -499,4 +509,6 @@ cd src/StarSensing.Python
 
 - `STAR_SENSING_UI_AUDIT.md` — V2 UI/UX audit baseline + V3 Option B implementation & verification log.
 - `docs/LIVE_SENSING_V35_IMPLEMENTATION.md` — V3.5 Unified Live Sensing Command Center architecture, rendering lifecycle, performance, tests & limitations.
+- `docs/ENVIRONMENT_DIGITAL_TWIN.md` — v3.7.0 Environment Digital Twin models, atomic storage, 2D/3D editor & overlays.
+- `docs/CONTROL_CENTER_SETUP_WIZARD.md` — v3.7.0 SQL Server Setup Wizard, Python ML Setup, DPAPI security & Diagnostics.
 - `TDM_REFERENCE/ARCHITECTURE.md` — early architecture notes; **prefer this file** for current SQL Server layout and file map.

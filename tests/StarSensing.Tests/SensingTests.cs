@@ -261,4 +261,82 @@ public sealed class SensingTests
             Environment.SetEnvironmentVariable("DASHBOARD_GRPC_URL", prevUrl);
         }
     }
+
+    [Fact]
+    public async Task EnvironmentMapService_AtomicSaveLoadDuplicateImport_AndValidation()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"ss_env_{Guid.NewGuid():N}");
+        var exportFile = Path.Combine(tempDir, "exported.json");
+        try
+        {
+            var svc = new EnvironmentMapService(tempDir);
+            var map = EnvironmentMapService.CreateStarterEnvironment("Office Lab", 14.0, 10.0);
+            map.GetActiveFloor().Walls.Add(new EnvironmentWall { Name = "Partition", X1 = -2, Y1 = 0, X2 = 2, Y2 = 0, ThicknessMeters = 9.0 }); // clamped to 2.0
+            await svc.SaveAsync(map);
+
+            var loaded = await svc.LoadAsync(map.EnvironmentId);
+            Assert.NotNull(loaded);
+            Assert.Equal("Office Lab", loaded.Name);
+            Assert.True(loaded.GetActiveFloor().Walls.All(w => w.UserDefined && w.ThicknessMeters <= 2.0));
+
+            var copy = await svc.DuplicateAsync(loaded, "Office Lab Copy");
+            Assert.NotEqual(loaded.EnvironmentId, copy.EnvironmentId);
+
+            await svc.ExportAsync(loaded, exportFile);
+            var imported = await svc.ImportAsync(exportFile);
+            Assert.NotEqual(loaded.EnvironmentId, imported.EnvironmentId);
+            Assert.True(svc.ListEnvironments().Count >= 3);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnvironmentDigitalTwinViewModel_UndoRedo_AndHonestDefaults()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"ss_dt_{Guid.NewGuid():N}");
+        try
+        {
+            var bearings = new BearingStoreService();
+            var filter = new NetworkFilterManager(bearings);
+            var env = new EnvironmentStreamService(filter);
+            var meas = new MeasurementStreamService(filter);
+            var compass = new CompassService();
+            var memory = new SpatialMemoryStore();
+            var data = new SensingDataService();
+            var range = new TimeRangeService();
+            var timeline = new HistoricalTimelineService(data, range);
+
+            using var vm = new EnvironmentDigitalTwinViewModel(filter, env, meas, bearings, compass, memory, data, range, timeline, new EnvironmentMapService(tempDir));
+            int initWalls = vm.ActiveFloor.Walls.Count;
+            int initObjs = vm.ActiveFloor.Objects.Count;
+
+            Assert.Equal("LOCATION UNCERTAIN", vm.LocationStatus);
+            Assert.Equal("INSUFFICIENT EVIDENCE", vm.DisturbanceLabel);
+
+            vm.AddWall(0, 0, 4, 0);
+            Assert.Equal(initWalls + 1, vm.ActiveFloor.Walls.Count);
+            Assert.True(vm.CanUndo);
+
+            vm.AddObject(EnvironmentObjectKind.Furniture, 1, 1);
+            Assert.Equal(initObjs + 1, vm.ActiveFloor.Objects.Count);
+
+            vm.UndoCommand.Execute(null);
+            Assert.Equal(initObjs, vm.ActiveFloor.Objects.Count);
+            Assert.True(vm.CanRedo);
+
+            vm.RedoCommand.Execute(null);
+            Assert.Equal(initObjs + 1, vm.ActiveFloor.Objects.Count);
+
+            vm.SelectObject(vm.ActiveFloor.Objects[^1]);
+            vm.DeleteSelectedCommand.Execute(null);
+            Assert.Equal(initObjs, vm.ActiveFloor.Objects.Count);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

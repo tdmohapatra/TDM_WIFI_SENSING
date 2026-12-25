@@ -217,6 +217,16 @@
                                            Visibility="{Binding SidebarLabelVisibility}"/>
                             </StackPanel>
                         </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="8" Checked="OnNavRadioChecked"
+                                     ToolTip="Environment Digital Twin (2D/3D Room Editor &amp; Overlays)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="◫" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Digital Twin" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -252,6 +262,9 @@
                 </TabItem>
                 <TabItem Header="Operations">
                     <views:NetworkOpsView DataContext="{Binding NetworkOpsVM}"/>
+                </TabItem>
+                <TabItem Header="Environment Digital Twin">
+                    <views:EnvironmentDigitalTwinView x:Name="DigitalTwinViewControl" DataContext="{Binding EnvironmentDigitalTwinVM}"/>
                 </TabItem>
             </TabControl>
         </Grid>

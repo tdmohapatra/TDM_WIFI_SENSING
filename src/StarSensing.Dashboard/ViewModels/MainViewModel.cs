@@ -48,6 +48,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         5 => "SOLIDVIEW",
         6 => "MOTION",
         7 => "OPERATIONS",
+        8 => "ENVIRONMENT DIGITAL TWIN",
         _ => "RF COMMAND"
     };
 
@@ -75,6 +76,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public AreaMapViewModel AreaMapVM { get; }
     public NetworkOpsViewModel NetworkOpsVM { get; }
     public SolidViewViewModel SolidViewVM { get; }
+    public EnvironmentDigitalTwinViewModel EnvironmentDigitalTwinVM { get; }
 
     public MainViewModel()
     {
@@ -98,6 +100,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         AreaMapVM = new AreaMapViewModel(_grpcService, _networkFilterManager, _environmentStream, _bearingStore, _compass, _timeline, _timeRange, _measurementStream);
         NetworkOpsVM = new NetworkOpsViewModel();
         SolidViewVM = new SolidViewViewModel(_grpcService, _networkFilterManager, _environmentStream, _measurementStream);
+        EnvironmentDigitalTwinVM = new EnvironmentDigitalTwinViewModel(_networkFilterManager, _environmentStream, _measurementStream, _bearingStore, _compass, HeatmapVM.SpatialMemory, _sensingData, _timeRange, _timeline);
 
         _freshBadgeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _freshBadgeTimer.Tick += (_, _) =>
@@ -185,6 +188,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         _freshBadgeTimer.Stop();
         LiveSensingVM.Dispose();
+        EnvironmentDigitalTwinVM.Dispose();
         _measurementStream.Dispose();
         _environmentStream.Dispose();
         _compass.Dispose();

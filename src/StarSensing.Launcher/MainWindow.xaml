@@ -5,13 +5,12 @@
         Background="{StaticResource BgBrush}"
         Foreground="{StaticResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFont}"
-        Width="980" Height="680"
-        MinWidth="820" MinHeight="560"
+        Width="1060" Height="740"
+        MinWidth="860" MinHeight="600"
         WindowStartupLocation="CenterScreen">
 
     <Grid Margin="14,12,14,10">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -23,10 +22,8 @@
                 <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <CheckBox Name="IncludePythonCheck" Content="Include Python ML" IsChecked="True" Margin="0,0,12,0"
                               ToolTip="Uncheck to start Engine + Dashboard immediately using C# fallback motion detection"/>
-                    <Button Name="StartAllBtn" Content="▶ START ALL" Style="{StaticResource StartAllButton}"
-                            Click="OnStartAll" Margin="0,0,6,0"/>
-                    <Button Name="StopAllBtn" Content="■ STOP ALL" Style="{StaticResource DangerButton}"
-                            Click="OnStopAll" Padding="14,7" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                    <Button Name="StartAllBtn" Content="▶ START ALL" Style="{StaticResource StartAllButton}" Click="OnStartAll" Margin="0,0,6,0"/>
+                    <Button Name="StopAllBtn" Content="■ STOP ALL" Style="{StaticResource DangerButton}" Click="OnStopAll" Padding="14,7" FontWeight="SemiBold" Margin="0,0,6,0"/>
                     <Button Content="Folder" Click="OnOpenFolder" Padding="10,7" ToolTip="Open project/bundle folder"/>
                 </WrapPanel>
 
@@ -37,176 +34,296 @@
                         <TextBlock Text="CONTROL CENTER" FontSize="11" FontWeight="SemiBold"
                                    Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Bottom" Margin="8,0,0,2"/>
                     </StackPanel>
-                    <TextBlock Name="SubtitleText" Text="One-click launcher for SQL Server, Python ML, Engine &amp; Dashboard"
+                    <TextBlock Text="Service Orchestrator · SQL Server Setup · Python ML Setup · Diagnostics"
                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="18,2,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- ═══ 2x2 Service Control Cards ═══ -->
-        <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,6">
-            <!-- SQL Server Card -->
-            <Border Style="{StaticResource CardBorder}" Padding="13,11" Margin="0,0,6,8">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Name="SqlStartBtn" Content="Start" Style="{StaticResource SuccessButton}"
-                                Click="OnSqlStart" Width="74" Margin="0,0,6,0"/>
-                        <Button Name="SqlStopBtn" Content="Stop" Style="{StaticResource DangerButton}"
-                                Click="OnSqlStop" Width="74" Margin="0,0,6,0"/>
-                        <Button Content="Refresh" Click="OnRefresh" Padding="10,5"/>
-                    </StackPanel>
-                    <StackPanel>
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Name="SqlPill" Background="#162038" BorderBrush="#223152"
-                                    BorderThickness="1" CornerRadius="10" Padding="8,2">
-                                <TextBlock Name="SqlStatusText" Text="CHECKING..." FontSize="10" FontWeight="Bold"
-                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Border>
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Name="SqlDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
-                                <TextBlock Text="SQL Server" FontSize="14" FontWeight="SemiBold"/>
+        <!-- ═══ Tabbed Workspace ═══ -->
+        <TabControl Grid.Row="1">
+            <!-- TAB 1: Control Center (existing 2x2 cards + Live Logs) -->
+            <TabItem Header="Control Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <UniformGrid Grid.Row="0" Columns="2" Margin="0,0,0,6">
+                        <!-- SQL Server Card -->
+                        <Border Style="{StaticResource CardBorder}" Padding="13,10" Margin="0,0,6,8">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,9,0,0">
+                                    <Button Name="SqlStartBtn" Content="Start" Style="{StaticResource SuccessButton}" Click="OnSqlStart" Width="74" Margin="0,0,6,0"/>
+                                    <Button Name="SqlStopBtn" Content="Stop" Style="{StaticResource DangerButton}" Click="OnSqlStop" Width="74" Margin="0,0,6,0"/>
+                                    <Button Content="Refresh" Click="OnRefresh" Padding="10,5"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Name="SqlPill" Background="#162038" BorderBrush="#223152" BorderThickness="1" CornerRadius="10" Padding="8,2">
+                                            <TextBlock Name="SqlStatusText" Text="CHECKING..." FontSize="10" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Name="SqlDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="SQL Server" FontSize="14" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Name="SqlDetailText" Text="Service: MSSQLSERVER · Optional (history/replay)" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
+                                    <TextBlock Text="Start/Stop may prompt UAC (never stopped by Stop All)." FontSize="10" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Python ML Card -->
+                        <Border Style="{StaticResource CardBorder}" Padding="13,10" Margin="6,0,0,8">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,9,0,0">
+                                    <Button Name="PyStartBtn" Content="Start" Style="{StaticResource SuccessButton}" Click="OnPyStart" Width="74" Margin="0,0,6,0"/>
+                                    <Button Name="PyStopBtn" Content="Stop" Style="{StaticResource DangerButton}" Click="OnPyStop" Width="74" Margin="0,0,6,0"/>
+                                    <Button Name="PyRestartBtn" Content="Restart" Click="OnPyRestart" Width="74"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Name="PyPill" Background="#162038" BorderBrush="#223152" BorderThickness="1" CornerRadius="10" Padding="8,2">
+                                            <TextBlock Name="PyStatusText" Text="STOPPED" FontSize="10" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Name="PyDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Python ML Server" FontSize="14" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Name="PyDetailText" Text="Port :5051 · Optional ML (LSTM/CNN/Zones)" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
+                                    <TextBlock Name="PyMetaText" Text="PID: —  ·  Uptime: —" FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Engine Card -->
+                        <Border Style="{StaticResource CardBorder}" Padding="13,10" Margin="0,0,6,4">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,9,0,0">
+                                    <Button Name="EngStartBtn" Content="Start" Style="{StaticResource SuccessButton}" Click="OnEngStart" Width="74" Margin="0,0,6,0"/>
+                                    <Button Name="EngStopBtn" Content="Stop" Style="{StaticResource DangerButton}" Click="OnEngStop" Width="74" Margin="0,0,6,0"/>
+                                    <Button Name="EngRestartBtn" Content="Restart" Click="OnEngRestart" Width="74"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Name="EngPill" Background="#162038" BorderBrush="#223152" BorderThickness="1" CornerRadius="10" Padding="8,2">
+                                            <TextBlock Name="EngStatusText" Text="STOPPED" FontSize="10" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Name="EngDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Sensing Engine" FontSize="14" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Name="EngDetailText" Text="Port :5050 · Wi-Fi scanner &amp; gRPC" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
+                                    <TextBlock Name="EngMetaText" Text="PID: —  ·  Uptime: —" FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Dashboard Card -->
+                        <Border Style="{StaticResource CardBorder}" Padding="13,10" Margin="6,0,0,4">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,9,0,0">
+                                    <Button Name="DashStartBtn" Content="Start" Style="{StaticResource SuccessButton}" Click="OnDashStart" Width="74" Margin="0,0,6,0"/>
+                                    <Button Name="DashStopBtn" Content="Stop" Style="{StaticResource DangerButton}" Click="OnDashStop" Width="74" Margin="0,0,6,0"/>
+                                    <Button Name="DashRestartBtn" Content="Restart" Click="OnDashRestart" Width="74"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Name="DashPill" Background="#162038" BorderBrush="#223152" BorderThickness="1" CornerRadius="10" Padding="8,2">
+                                            <TextBlock Name="DashStatusText" Text="STOPPED" FontSize="10" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Name="DashDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Dashboard UI" FontSize="14" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Name="DashDetailText" Text="WPF v3.7 Live Sensing &amp; Digital Twin" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
+                                    <TextBlock Name="DashMetaText" Text="PID: —  ·  Uptime: —" FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Live Output Logs -->
+                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="10,8" Margin="0,2,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox Name="AutoScrollCheck" Content="Auto-scroll" IsChecked="True" Margin="0,0,10,0"/>
+                                    <Button Content="Copy" Click="OnCopyLogs" Padding="9,3" FontSize="10.5" Margin="0,0,4,0"/>
+                                    <Button Content="Clear" Click="OnClearLogs" Padding="9,3" FontSize="10.5"/>
+                                </StackPanel>
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="LIVE LOGS" FontSize="10" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                    <RadioButton Style="{StaticResource FilterChip}" Content="All" GroupName="LogFilter" IsChecked="True" Tag="All" Checked="OnFilterChanged"/>
+                                    <RadioButton Style="{StaticResource FilterChip}" Content="System" GroupName="LogFilter" Tag="System" Checked="OnFilterChanged"/>
+                                    <RadioButton Style="{StaticResource FilterChip}" Content="Python" GroupName="LogFilter" Tag="Python" Checked="OnFilterChanged"/>
+                                    <RadioButton Style="{StaticResource FilterChip}" Content="Engine" GroupName="LogFilter" Tag="Engine" Checked="OnFilterChanged"/>
+                                    <RadioButton Style="{StaticResource FilterChip}" Content="SQL" GroupName="LogFilter" Tag="SQL" Checked="OnFilterChanged"/>
+                                </WrapPanel>
+                            </DockPanel>
+                            <TextBox Grid.Row="1" Name="LogBox" Background="#0A101E" Foreground="#CBD5E1"
+                                     FontFamily="{StaticResource MonoFont}" FontSize="11" IsReadOnly="True"
+                                     TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 2: SQL Server Setup Wizard -->
+            <TabItem Header="SQL Server Setup">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="2">
+                        <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="1 · DETECTED SQL SERVER INSTANCES" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,6"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Detect Instances" Click="OnSqlDetect" Margin="8,0,0,0"/>
+                                    <Button DockPanel.Dock="Right" Content="Start Selected" Style="{StaticResource SuccessButton}" Click="OnSqlStartSelected" Margin="8,0,0,0"/>
+                                    <ComboBox Name="SqlInstancesCombo" DisplayMemberPath="Label" SelectionChanged="OnSqlInstanceChanged"/>
+                                </DockPanel>
+                                <TextBlock Text="If SQL Server is missing: install Microsoft SQL Server Express manually (winget install Microsoft.SQLServer.2022.Express). Never auto-installed without consent."
+                                           FontSize="10" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             </StackPanel>
-                        </DockPanel>
-                        <TextBlock Name="SqlDetailText" Text="Service: MSSQLSERVER · Optional (history/replay)"
-                                   FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,5,0,0"/>
-                        <TextBlock Text="Note: Start/Stop may prompt Windows UAC (not stopped by Stop All)."
-                                   FontSize="10" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+                        </Border>
 
-            <!-- Python ML Card -->
-            <Border Style="{StaticResource CardBorder}" Padding="13,11" Margin="6,0,0,8">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Name="PyStartBtn" Content="Start" Style="{StaticResource SuccessButton}"
-                                Click="OnPyStart" Width="74" Margin="0,0,6,0"/>
-                        <Button Name="PyStopBtn" Content="Stop" Style="{StaticResource DangerButton}"
-                                Click="OnPyStop" Width="74" Margin="0,0,6,0"/>
-                        <Button Name="PyRestartBtn" Content="Restart" Click="OnPyRestart" Width="74"/>
-                    </StackPanel>
-                    <StackPanel>
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Name="PyPill" Background="#162038" BorderBrush="#223152"
-                                    BorderThickness="1" CornerRadius="10" Padding="8,2">
-                                <TextBlock Name="PyStatusText" Text="STOPPED" FontSize="10" FontWeight="Bold"
-                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Border>
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Name="PyDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
-                                <TextBlock Text="Python ML Server" FontSize="14" FontWeight="SemiBold"/>
+                        <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="2 · CONNECTION &amp; AUTHENTICATION (DPAPI-PROTECTED)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,8"/>
+                                <UniformGrid Columns="2" Margin="0,0,0,6">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="Server Address" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <TextBox Name="SqlServerBox" Text="localhost"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="8,0,0,0">
+                                        <TextBlock Text="Database Name" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <TextBox Name="SqlDbBox" Text="StarSensing"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <CheckBox Name="SqlWinAuthCheck" Content="Use Windows Authentication (recommended)" IsChecked="True"
+                                          Checked="OnSqlAuthModeChanged" Unchecked="OnSqlAuthModeChanged" Margin="0,4,0,6"/>
+                                <UniformGrid Name="SqlCredsPanel" Columns="2" Visibility="Collapsed" Margin="0,0,0,6">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="SQL Username" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <TextBox Name="SqlUserBox"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="8,0,0,0">
+                                        <TextBlock Text="SQL Password (stored via Windows DPAPI only)" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <PasswordBox Name="SqlPwdBox"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Button Content="Test Connection &amp; Schema" Style="{StaticResource StartAllButton}" Padding="12,5" Click="OnSqlTest" Margin="0,0,6,4"/>
+                                    <Button Content="Init Missing Tables (Safe)" Style="{StaticResource SuccessButton}" Click="OnSqlInitSchema" Margin="0,0,6,4"/>
+                                    <Button Content="Save Configuration" Click="OnSqlSaveConfig" Margin="0,0,6,4"/>
+                                </WrapPanel>
+                                <TextBlock Name="SqlWizardStatus" Text="Click 'Detect Instances' or 'Test Connection &amp; Schema'."
+                                           FontSize="11" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,8,0,0"/>
                             </StackPanel>
-                        </DockPanel>
-                        <TextBlock Name="PyDetailText" Text="Port :5051 · Optional ML (LSTM/CNN/Zones)"
-                                   FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,5,0,0"/>
-                        <TextBlock Name="PyMetaText" Text="PID: —  ·  Uptime: —"
-                                   FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+                        </Border>
 
-            <!-- Engine Card -->
-            <Border Style="{StaticResource CardBorder}" Padding="13,11" Margin="0,0,6,4">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Name="EngStartBtn" Content="Start" Style="{StaticResource SuccessButton}"
-                                Click="OnEngStart" Width="74" Margin="0,0,6,0"/>
-                        <Button Name="EngStopBtn" Content="Stop" Style="{StaticResource DangerButton}"
-                                Click="OnEngStop" Width="74" Margin="0,0,6,0"/>
-                        <Button Name="EngRestartBtn" Content="Restart" Click="OnEngRestart" Width="74"/>
-                    </StackPanel>
-                    <StackPanel>
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Name="EngPill" Background="#162038" BorderBrush="#223152"
-                                    BorderThickness="1" CornerRadius="10" Padding="8,2">
-                                <TextBlock Name="EngStatusText" Text="STOPPED" FontSize="10" FontWeight="Bold"
-                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Border>
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Name="EngDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
-                                <TextBlock Text="Sensing Engine" FontSize="14" FontWeight="SemiBold"/>
+                        <Border Style="{StaticResource CardBorder}" Padding="14,10">
+                            <StackPanel>
+                                <TextBlock Text="3 · SCHEMA STATUS (NON-DESTRUCTIVE)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,4"/>
+                                <TextBlock Name="SqlTablesText" Text="Run 'Test Connection &amp; Schema' to inspect required tables."
+                                           FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
-                        </DockPanel>
-                        <TextBlock Name="EngDetailText" Text="Port :5050 · Wi-Fi scanner &amp; gRPC"
-                                   FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,5,0,0"/>
-                        <TextBlock Name="EngMetaText" Text="PID: —  ·  Uptime: —"
-                                   FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
+                        </Border>
                     </StackPanel>
-                </DockPanel>
-            </Border>
+                </ScrollViewer>
+            </TabItem>
 
-            <!-- Dashboard Card -->
-            <Border Style="{StaticResource CardBorder}" Padding="13,11" Margin="6,0,0,4">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Name="DashStartBtn" Content="Start" Style="{StaticResource SuccessButton}"
-                                Click="OnDashStart" Width="74" Margin="0,0,6,0"/>
-                        <Button Name="DashStopBtn" Content="Stop" Style="{StaticResource DangerButton}"
-                                Click="OnDashStop" Width="74" Margin="0,0,6,0"/>
-                        <Button Name="DashRestartBtn" Content="Restart" Click="OnDashRestart" Width="74"/>
+            <!-- TAB 3: Python ML Setup Wizard -->
+            <TabItem Header="Python ML Setup">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14,11" Margin="0,0,0,8">
+                        <StackPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Button Name="PyCheckBtn" Content="Check Python" Click="OnPyCheck" Margin="0,0,6,4"/>
+                                <Button Name="PyVenvBtn" Content="Create Venv" Click="OnPyCreateVenv" Margin="0,0,6,4"/>
+                                <Button Name="PyDepsBtn" Content="Install Dependencies" Click="OnPyInstallDeps" Margin="0,0,6,4"/>
+                                <Button Name="PyVerifyBtn" Content="Verify Models" Style="{StaticResource SuccessButton}" Click="OnPyVerifyModels" Margin="0,0,6,4"/>
+                                <Button Name="PyTestPortBtn" Content="Test ML (:5051)" Click="OnPyTestServer" Margin="0,0,6,4"/>
+                                <Button Name="PyTrainBtn" Content="Train Models..." Click="OnPyTrainModels" Margin="0,0,6,4"/>
+                                <Button Name="PyCancelBtn" Content="Cancel Task" Style="{StaticResource DangerButton}" Click="OnPyCancelTask" IsEnabled="False" Margin="0,0,0,4"/>
+                            </WrapPanel>
+                            <TextBlock Name="PyEnvSummaryText" Text="Click 'Check Python' to inspect installation, venv, dependencies, and port 5051."
+                                       FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Note: Training on synthetic/heuristic labels does not establish real-world accuracy. Existing .keras models are backed up before replacement."
+                                       FontSize="9.5" Foreground="{StaticResource WarningAmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <ListView Grid.Row="1" Name="PyModelsList" Height="130" Margin="0,0,0,8">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="Model" Width="160" DisplayMemberBinding="{Binding Name}"/>
+                                <GridViewColumn Header="Format" Width="80" DisplayMemberBinding="{Binding Format}"/>
+                                <GridViewColumn Header="Status" Width="100" DisplayMemberBinding="{Binding Status}"/>
+                                <GridViewColumn Header="Size" Width="90" DisplayMemberBinding="{Binding SizeText}"/>
+                                <GridViewColumn Header="Path" Width="560" DisplayMemberBinding="{Binding PathText}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+
+                    <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="10,8">
+                        <TextBox Name="PySetupLogBox" Background="#0A101E" Foreground="#CBD5E1" FontFamily="{StaticResource MonoFont}"
+                                 FontSize="10.5" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 4: System Diagnostics -->
+            <TabItem Header="Diagnostics">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="RUN DIAGNOSTICS" Style="{StaticResource StartAllButton}" Padding="12,5" Click="OnRunDiagnostics" Margin="0,0,6,0"/>
+                        <Button Content="Copy Report (Redacted)" Click="OnCopyDiagReport" Margin="0,0,6,0"/>
+                        <Button Content="Export Report..." Click="OnExportDiagReport"/>
                     </StackPanel>
-                    <StackPanel>
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Name="DashPill" Background="#162038" BorderBrush="#223152"
-                                    BorderThickness="1" CornerRadius="10" Padding="8,2">
-                                <TextBlock Name="DashStatusText" Text="STOPPED" FontSize="10" FontWeight="Bold"
-                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Border>
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Name="DashDot" Width="9" Height="9" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
-                                <TextBlock Text="Dashboard UI" FontSize="14" FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </DockPanel>
-                        <TextBlock Name="DashDetailText" Text="WPF V3.5 Live Sensing Command Center"
-                                   FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,5,0,0"/>
-                        <TextBlock Name="DashMetaText" Text="PID: —  ·  Uptime: —"
-                                   FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-        </UniformGrid>
+                    <ListView Grid.Row="1" Name="DiagList">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="Component" Width="180" DisplayMemberBinding="{Binding Component}"/>
+                                <GridViewColumn Header="Status" Width="100" DisplayMemberBinding="{Binding Status}"/>
+                                <GridViewColumn Header="Detail (secrets redacted)" Width="700" DisplayMemberBinding="{Binding Detail}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                </Grid>
+            </TabItem>
 
-        <!-- ═══ Live Output Logs ═══ -->
-        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="10,8" Margin="0,2,0,8">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <CheckBox Name="AutoScrollCheck" Content="Auto-scroll" IsChecked="True" Margin="0,0,10,0"/>
-                        <Button Content="Copy" Click="OnCopyLogs" Padding="9,3" FontSize="10.5" Margin="0,0,4,0"/>
-                        <Button Content="Clear" Click="OnClearLogs" Padding="9,3" FontSize="10.5"/>
-                    </StackPanel>
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="LIVE LOGS" FontSize="10" FontWeight="Bold"
-                                   Foreground="{StaticResource NeonCyanBrush}" VerticalAlignment="Center" Margin="2,0,10,0"/>
-                        <RadioButton Style="{StaticResource FilterChip}" Content="All" GroupName="LogFilter" IsChecked="True" Tag="All" Checked="OnFilterChanged"/>
-                        <RadioButton Style="{StaticResource FilterChip}" Content="System" GroupName="LogFilter" Tag="System" Checked="OnFilterChanged"/>
-                        <RadioButton Style="{StaticResource FilterChip}" Content="Python" GroupName="LogFilter" Tag="Python" Checked="OnFilterChanged"/>
-                        <RadioButton Style="{StaticResource FilterChip}" Content="Engine" GroupName="LogFilter" Tag="Engine" Checked="OnFilterChanged"/>
-                        <RadioButton Style="{StaticResource FilterChip}" Content="SQL" GroupName="LogFilter" Tag="SQL" Checked="OnFilterChanged"/>
-                    </WrapPanel>
-                </DockPanel>
-
-                <TextBox Grid.Row="1" Name="LogBox"
-                         Background="#0A101E" Foreground="#CBD5E1"
-                         BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
-                         FontFamily="{StaticResource MonoFont}" FontSize="11"
-                         IsReadOnly="True" TextWrapping="NoWrap"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                         Padding="8,6"/>
-            </Grid>
-        </Border>
+            <!-- TAB 5: Requirements & Configuration Summary -->
+            <TabItem Header="Requirements">
+                <Border Style="{StaticResource CardBorder}" Padding="16,14">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <TextBlock Name="ConfigSummaryText" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    </ScrollViewer>
+                </Border>
+            </TabItem>
+        </TabControl>
 
         <!-- ═══ Status Footer ═══ -->
-        <DockPanel Grid.Row="3">
-            <TextBlock DockPanel.Dock="Right" Name="ModeText" Text="Dev Repo"
-                       FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}"/>
-            <TextBlock Name="SummaryText" Text="Ready — click START ALL to launch the stack."
-                       FontSize="11" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
+        <DockPanel Grid.Row="2" Margin="0,8,0,0">
+            <TextBlock DockPanel.Dock="Right" Name="ModeText" Text="Dev Repo" FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}"/>
+            <TextBlock Name="SummaryText" Text="Ready — click START ALL to launch the stack." FontSize="11" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
         </DockPanel>
     </Grid>
 </Window>

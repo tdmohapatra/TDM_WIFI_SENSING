@@ -135,6 +135,16 @@ Dashboard and Python no longer require editing source code for non-`localhost` S
 
 ---
 
+## UI Setup Wizard (v3.7.0 — `StarSensing.Launcher`)
+
+You can configure SQL Server, Python ML, and run secret-redacted diagnostics directly from **`StarSensing.Launcher.exe`**:
+- **SQL Server Setup:** Detects local `MSSQLSERVER` / `MSSQL$*` instances, tests connectivity & permissions, initializes missing tables non-destructively after confirmation, and stores optional SQL Auth passwords **only via Windows DPAPI** (`%LOCALAPPDATA%\StarSensing\sql_pwd.dpapi` — never plaintext in `.env` or `appsettings.json`).
+- **Python ML Setup:** Inspects Python/venv/dependencies/port `5051`/`.keras` models; provides async `Create Venv`, `Install Dependencies`, `Verify Models`, and backed-up `Train Models...` (with synthetic-label warning).
+- **Diagnostics:** Generates and copies/exports redacted reports covering `.NET 10`, Windows, Wi-Fi, Location Services, SQL, Python, and ports `5050`/`5051`.
+- See `docs/CONTROL_CENTER_SETUP_WIZARD.md`.
+
+---
+
 ## SQL Server notes
 
 - The **Engine creates** database tables on first run if SQL is reachable.

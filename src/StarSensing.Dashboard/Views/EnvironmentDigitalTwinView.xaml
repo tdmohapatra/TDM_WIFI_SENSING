@@ -1,0 +1,259 @@
+<UserControl x:Class="StarSensing.Dashboard.Views.EnvironmentDigitalTwinView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
+             xmlns:controls="clr-namespace:StarSensing.Dashboard.Controls"
+             Background="{StaticResource BgBrush}"
+             SizeChanged="OnRootSizeChanged">
+    <UserControl.Resources>
+        <Style x:Key="SecHead" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,5"/>
+        </Style>
+        <Style x:Key="ToolBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="10,8,10,6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ═══ Top Bar: Environment Selector, 2D/3D, Edit/View, Save, Import/Export ═══ -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="8,6" Margin="0,0,0,6">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="ENV" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center" Margin="2,0,6,2"/>
+                <ComboBox Width="165" ItemsSource="{Binding Environments}" SelectedItem="{Binding SelectedEnvironment, Mode=TwoWay}"
+                          DisplayMemberPath="Name" Margin="0,0,6,2" VerticalAlignment="Center"/>
+                <TextBox Width="140" Text="{Binding EnvironmentName, UpdateSourceTrigger=PropertyChanged}"
+                         Margin="0,0,6,2" ToolTip="Environment name"/>
+                <Button Content="New" Command="{Binding NewEnvironmentCommand}" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="Save" Command="{Binding SaveEnvironmentCommand}" Style="{StaticResource SuccessButton}" Padding="9,4" Margin="0,0,3,2"/>
+                <Button Content="Dup" Command="{Binding DuplicateEnvironmentCommand}" Padding="8,4" Margin="0,0,3,2" ToolTip="Duplicate environment"/>
+                <Button Content="Import" Click="OnImportClick" Padding="8,4" Margin="0,0,3,2"/>
+                <Button Content="Export" Click="OnExportClick" Padding="8,4" Margin="0,0,8,2"/>
+
+                <Border Width="1" Height="18" Background="{StaticResource BorderBrushDark}" Margin="0,0,8,2"/>
+
+                <Button Content="2D" Command="{Binding Set2DCommand}" Padding="9,4" Margin="0,0,2,2">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Is2DMode}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource CyanMutedBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource NeonCyanBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="3D" Command="{Binding Set3DCommand}" Padding="9,4" Margin="0,0,6,2">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Is3DMode}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource CyanMutedBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource NeonCyanBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <ToggleButton Content="Edit Mode" IsChecked="{Binding IsEditMode, Mode=TwoWay}" Padding="9,4" Margin="0,0,6,2"
+                              ToolTip="Switch between View Mode (camera nav) and Edit Mode (draw walls/objects)"/>
+                <Button Content="Undo" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" Padding="8,4" Margin="0,0,2,2"/>
+                <Button Content="Redo" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" Padding="8,4" Margin="0,0,6,2"/>
+                <Button Content="−" Click="OnZoomOut" Width="28" Padding="0,4" Margin="0,0,2,2"/>
+                <Button Content="+" Click="OnZoomIn" Width="28" Padding="0,4" Margin="0,0,2,2"/>
+                <Button Content="Fit" Command="{Binding FitCameraCommand}" Padding="8,4" Margin="0,0,2,2"/>
+                <Button Content="Reset" Command="{Binding ResetCameraCommand}" Padding="8,4" Margin="0,0,4,2"/>
+                <Button Content="{Binding FullscreenText}" Command="{Binding ToggleFullscreenCommand}" Padding="8,4" Margin="0,0,2,2"/>
+                <Button Content="Inspector" Command="{Binding ToggleInspectorCommand}" Padding="8,4" Margin="0,0,0,2"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- ═══ Main 3-Column Body ═══ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{Binding LeftToolWidth, Mode=OneWay}"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="{Binding RightPanelWidth, Mode=OneWay}"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT: Drawing & Layer Tools -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="9" Margin="0,0,6,0"
+                    Visibility="{Binding TimelineVisibility}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="DRAW / PLACE" Style="{StaticResource SecHead}"/>
+                        <Button Content="↖  Select / Move" Command="{Binding SetToolCommand}" CommandParameter="Select" Style="{StaticResource ToolBtn}"/>
+                        <Button Content="╱  Draw Wall" Command="{Binding SetToolCommand}" CommandParameter="Wall" Style="{StaticResource ToolBtn}"/>
+                        <Button Content="▢  Add Room" Command="{Binding SetToolCommand}" CommandParameter="Room" Style="{StaticResource ToolBtn}"/>
+                        <Button Content="▯  Add Door" Command="{Binding SetToolCommand}" CommandParameter="Door" Style="{StaticResource ToolBtn}"/>
+                        <Button Content="▭  Add Window" Command="{Binding SetToolCommand}" CommandParameter="Window" Style="{StaticResource ToolBtn}"/>
+                        <Button Content="▦  Furniture" Command="{Binding SetToolCommand}" CommandParameter="Furniture" Style="{StaticResource ToolBtn}"/>
+                        <Button Content="◆  Obstacle" Command="{Binding SetToolCommand}" CommandParameter="Obstacle" Style="{StaticResource ToolBtn}"/>
+                        <Button Content="✕  Delete Selected" Command="{Binding DeleteSelectedCommand}" Style="{StaticResource DangerButton}" Margin="0,2,0,8"/>
+
+                        <CheckBox Content="Snap 0.25m" IsChecked="{Binding SnapToGrid, Mode=TwoWay}" Margin="0,0,0,6"/>
+
+                        <Separator/>
+                        <TextBlock Text="ROOM SIZE (M)" Style="{StaticResource SecHead}" Margin="0,2,0,4"/>
+                        <UniformGrid Columns="2" Margin="0,0,0,4">
+                            <StackPanel Margin="0,0,3,0">
+                                <TextBlock Text="Width" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBox Text="{Binding FloorWidthMeters, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </StackPanel>
+                            <StackPanel Margin="3,0,0,0">
+                                <TextBlock Text="Length" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBox Text="{Binding FloorLengthMeters, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </StackPanel>
+                        </UniformGrid>
+                        <Button Content="Apply Size" Command="{Binding ApplyFloorDimensionsCommand}" Padding="6,3" Margin="0,0,0,8"/>
+
+                        <Separator/>
+                        <TextBlock Text="LAYERS" Style="{StaticResource SecHead}" Margin="0,2,0,4"/>
+                        <CheckBox Content="Grid" IsChecked="{Binding ShowGrid, Mode=TwoWay}" Margin="0,2"/>
+                        <CheckBox Content="1. Walls" IsChecked="{Binding ShowWalls, Mode=TwoWay}" Margin="0,2"/>
+                        <CheckBox Content="2. Objects" IsChecked="{Binding ShowObjects, Mode=TwoWay}" Margin="0,2"/>
+                        <CheckBox Content="3. Wi-Fi APs" IsChecked="{Binding ShowAps, Mode=TwoWay}" Margin="0,2"/>
+                        <CheckBox Content="4. Est. Coverage" IsChecked="{Binding ShowCoverage, Mode=TwoWay}" Margin="0,2"/>
+                        <CheckBox Content="   Selected AP only" IsChecked="{Binding CoverageSelectedApOnly, Mode=TwoWay}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="8,1,0,2"/>
+                        <CheckBox Content="5. Motion Zones" IsChecked="{Binding ShowMotion, Mode=TwoWay}" Margin="0,2"/>
+                        <CheckBox Content="6. Disturbances" IsChecked="{Binding ShowDisturbances, Mode=TwoWay}" Foreground="#D8B4FE" Margin="0,2"/>
+                        <CheckBox Content="7. History Memory" IsChecked="{Binding ShowHistory, Mode=TwoWay}" Margin="0,2"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- CENTER: Interactive 2D/3D Skia Canvas -->
+            <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="2" ClipToBounds="True">
+                <Grid>
+                    <skia:SKElement Name="TwinCanvas"
+                                    PaintSurface="OnPaintTwin"
+                                    MouseWheel="OnMouseWheel"
+                                    MouseDown="OnMouseDown"
+                                    MouseMove="OnMouseMove"
+                                    MouseUp="OnMouseUp"/>
+
+                    <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="10"
+                            Background="#CC0A1120" BorderBrush="{StaticResource BorderBrushDark}"
+                            BorderThickness="1" CornerRadius="6" Padding="9,5" IsHitTestVisible="False">
+                        <StackPanel>
+                            <TextBlock Text="{Binding ProvenanceText}" FontSize="10" FontWeight="Bold"
+                                       FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}"/>
+                            <TextBlock Text="{Binding StatusBanner}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- RIGHT: Properties, Wi-Fi, Motion & RF Disturbances -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorder}" Padding="10" Margin="6,0,0,0"
+                    Visibility="{Binding IsInspectorExpanded, Converter={StaticResource BoolToVis}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="INSPECTOR" FontSize="11" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,8"/>
+
+                        <!-- Selected Object / Wall Properties -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="9,7" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="USER-DEFINED GEOMETRY" Style="{StaticResource SecHead}"/>
+                                <TextBlock Text="Name" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBox Text="{Binding SelName, UpdateSourceTrigger=PropertyChanged}" Padding="5,3" Margin="0,1,0,4"/>
+                                <UniformGrid Columns="2" Margin="0,0,0,4">
+                                    <StackPanel Margin="0,0,3,0">
+                                        <TextBlock Text="Width / Thick (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <TextBox Text="{Binding SelWidth, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="3,0,0,0">
+                                        <TextBlock Text="Depth / Thick (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <TextBox Text="{Binding SelDepth, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,4,3,0">
+                                        <TextBlock Text="Height (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <TextBox Text="{Binding SelHeight, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="3,4,0,0">
+                                        <TextBlock Text="Rotate (°)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <TextBox Text="{Binding SelRotation, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock Text="Material hint" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBox Text="{Binding SelMaterial, UpdateSourceTrigger=PropertyChanged}" Padding="5,3" Margin="0,1,0,6"/>
+                                <Button Content="Apply Properties" Command="{Binding ApplySelectedPropertiesCommand}" Style="{StaticResource AccentButton}" Padding="6,4" Margin="0,0,0,4"/>
+                                <Button Content="Link Active RF Disturbance" Command="{Binding AssociateActiveDisturbanceCommand}" Padding="6,3" FontSize="10.5"/>
+                                <TextBlock Text="{Binding SelAssociatedDisturbance, StringFormat='Linked: {0}'}" FontSize="9.5"
+                                           Foreground="#D8B4FE" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Wi-Fi Signal Details -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="9,7" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="WI-FI SIGNAL DETAILS" Style="{StaticResource SecHead}"/>
+                                <TextBlock Text="{Binding ApCountText}" FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,3"/>
+                                <TextBlock Text="{Binding SelectedApSummary}" FontSize="10" FontFamily="{StaticResource MonoFont}"
+                                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Coverage shown is ESTIMATED (path-loss + wall hints). Measured coverage requires location-tagged scans."
+                                           FontSize="9.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Motion Intelligence -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="9,7" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="MOTION INTELLIGENCE" Style="{StaticResource SecHead}"/>
+                                <TextBlock Text="{Binding MotionConfidenceText}" FontSize="22" FontWeight="Bold"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MotionOrangeBrush}"/>
+                                <TextBlock Text="{Binding ActivityClassification}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding LocationStatus}" FontSize="10.5" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Margin="0,3,0,2">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource SuccessGreenBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsLocationUncertain}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding LastEventText}" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- RF Disturbances -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="9,7">
+                            <StackPanel>
+                                <TextBlock Text="RF DISTURBANCES" Style="{StaticResource SecHead}" Foreground="#C084FC"/>
+                                <TextBlock Text="{Binding ActiveDisturbanceCount, StringFormat='Active: {0}'}" FontSize="11"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource DisturbancePurpleBrush}"/>
+                                <TextBlock Text="{Binding DisturbanceLabel}" FontSize="10.5" Foreground="#E9D5FF" TextWrapping="Wrap" Margin="0,2,0,2"/>
+                                <TextBlock Text="{Binding SelectedDisturbanceSummary}" FontSize="9.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- ═══ Bottom Shared Replay Bar ═══ -->
+        <controls:TimeRangeReplayBar Grid.Row="2" Margin="0,6,0,0" Visibility="{Binding TimelineVisibility}"/>
+    </Grid>
+</UserControl>

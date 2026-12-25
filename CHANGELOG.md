@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.7.0] - 2026-12-26
+
+### Added
+- **Environment Digital Twin** (9th Dashboard workspace at index `8`, keeping `Live Sensing` default at `0` and all 7 original tabs intact):
+  - Multi-floor-ready models (`EnvironmentMap`, `EnvironmentFloor`, `EnvironmentWall`, `EnvironmentObject`) and safe atomic JSON persistence (`EnvironmentMapService`) with sanitization, auto-backup on migration, duplicate, export, and non-destructive import.
+  - Interactive 2D Floor Plan & 3D Environment SkiaSharp editor (`EnvironmentDigitalTwinView` / `ViewModel`) with `Edit`/`View` separation, wall drawing (`0.25 m` snap), doors/windows/furniture/obstacles, drag-move, numeric resize/rotate, bounded 30-step Undo/Redo, 7 independent layers, `ESTIMATED COVERAGE` (path-loss + wall attenuation hints), probabilistic motion zones (`LOCATION UNCERTAIN`), conservative RF disturbances with manual object association, and shared `TimeRangeReplayBar`.
+  - Dark implicit `ComboBox` / `ComboBoxItem` styles in `Themes/DarkTheme.xaml`.
+- **Control Center Setup & Configuration Wizard** (extended `src/StarSensing.Launcher/`, 5 tabs):
+  - **SQL Server Setup** (`SqlSetupService`, `SecretStore`): instance discovery (`MSSQLSERVER` + `MSSQL$*`), start service with UAC on exit code `5`, Windows Auth (default) & Windows DPAPI-protected SQL Auth (never plaintext in `.env`/`appsettings.json`), connection/permission/table checks, confirmed non-destructive DB/schema init, config sync.
+  - **Python ML Setup** (`PythonSetupService`): Python/venv/package/port `5051`/`.keras` model checks, async venv creation, `requirements.txt` install with cancellation, model verification, backup & confirmed training with synthetic-label honesty warning.
+  - **Diagnostics** (`DiagnosticsService`): `.NET 10`, OS, Wi-Fi, Location Services, SQL, Python, ports, redacting secrets on copy/export.
+  - **Requirements** summary tab showing live non-secret configuration.
+- Unit tests: `EnvironmentMapService_AtomicSaveLoadDuplicateImport_AndValidation`, `EnvironmentDigitalTwinViewModel_UndoRedo_AndHonestDefaults`.
+- Docs: `docs/ENVIRONMENT_DIGITAL_TWIN.md`, `docs/CONTROL_CENTER_SETUP_WIZARD.md`, updated `PROJECT_GUIDE.md`, `README.md`, `SETUP_REQUIREMENTS.md`.
+
+### Fixed
+- Overrode `ToString()` on `SqlInstanceInfo` and `EnvironmentMapSummary` so custom dark `ComboBox` headers display readable labels instead of type strings.
+- Formatted `MODERATE ACTIVITY` classification spacing and nudged Digital Twin 2D/3D zone and door/window labels cleanly off geometry lines.
+
 ## [3.6.0] - 2026-12-26
 
 ### Added

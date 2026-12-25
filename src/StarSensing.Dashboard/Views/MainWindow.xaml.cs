@@ -15,6 +15,7 @@ namespace StarSensing.Dashboard.Views
             Closed += (_, _) =>
             {
                 LiveSensingViewControl.Cleanup();
+                DigitalTwinViewControl.Cleanup();
                 (DataContext as IDisposable)?.Dispose();
             };
         }

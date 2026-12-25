@@ -81,13 +81,15 @@ public sealed class ServiceManager : IDisposable
 
         var sqlState = await QuerySqlServiceStateAsync();
         if (sqlState != ManagedServiceState.Running)
-            Log("SQL", "SQL Server service is stopped — live sensing still works, but history/replay will be unavailable until started.", isError: false);
+            Log("SQL", "SQL Server is offline — live sensing works, but SQL persistence/replay is UNAVAILABLE until SQL is started.", isError: false);
+        else
+            Log("SQL", $"SQL service '{_paths.SqlServiceName}' is running.");
 
         if (includePython)
         {
             if (_paths.PythonExe == null || _paths.PythonScript == null)
             {
-                Log("Python", "Python venv/server.py not found — continuing with Engine C# fallback.", isError: false);
+                Log("Python", "Python venv/server.py not found — Engine will run C# rule-based fallback.", isError: false);
             }
             else
             {
@@ -252,6 +254,23 @@ public sealed class ServiceManager : IDisposable
         {
             if (kv.Key.Equals("SETUP_INSTALL_PASSWORD", StringComparison.OrdinalIgnoreCase)) continue;
             psi.Environment[kv.Key] = kv.Value;
+        }
+        // Inject DPAPI-decrypted SQL password ONLY into child process memory when SQL Auth is enabled.
+        if (_paths.EnvVars.TryGetValue("SQL_AUTH_MODE", out var authMode) &&
+            authMode.Equals("Sql", StringComparison.OrdinalIgnoreCase))
+        {
+            string? pwd = SecretStore.LoadSqlPassword();
+            if (!string.IsNullOrEmpty(pwd))
+            {
+                string server = _paths.EnvVars.GetValueOrDefault("SQL_SERVER", "localhost");
+                string db = _paths.EnvVars.GetValueOrDefault("SQL_DATABASE", "StarSensing");
+                string user = _paths.EnvVars.GetValueOrDefault("SQL_USER", "");
+                string fullCs = SqlSetupService.BuildConnectionString(server, db, useWindowsAuth: false, user, pwd);
+                psi.Environment["SQL_CONNECTION_STRING"] = fullCs;
+                psi.Environment["STAR_SENSING_CS"] = fullCs;
+                if (id == ManagedServiceId.Engine)
+                    psi.Environment["ConnectionStrings__StarSensing"] = fullCs;
+            }
         }
         if (isPython)
             psi.Environment["PYTHONUNBUFFERED"] = "1";
@@ -483,7 +502,7 @@ public sealed class ServiceManager : IDisposable
                 FormatState(dashState),
                 dashPid,
                 dashAlive ? _startedAt[ManagedServiceId.Dashboard] : null,
-                _paths.DashboardExe == null ? "Dashboard executable missing — build solution" : "WPF V3.5 Live Sensing Command Center");
+                _paths.DashboardExe == null ? "Dashboard executable missing — build solution" : "WPF v3.7 Live Sensing & Digital Twin");
 
             SnapshotsUpdated?.Invoke(result);
         }
@@ -532,7 +551,7 @@ public sealed class ServiceManager : IDisposable
 
     private void Log(string source, string message, bool isError = false)
     {
-        var entry = new LogEntry(DateTimeOffset.UtcNow, source, message.TrimEnd(), isError);
+        var entry = new LogEntry(DateTimeOffset.UtcNow, source, DiagnosticsService.Redact(message.TrimEnd()), isError);
         lock (_logLock)
         {
             _logs.Add(entry);

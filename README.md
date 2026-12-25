@@ -53,11 +53,11 @@ flowchart LR
     Dashboard -- "direct SQL\n(locations/replay)" --> SQL
 ```
 
-- **Launcher** (`.NET 10` WPF): One-click `START ALL` / `STOP ALL`, individual `Start` / `Stop` / `Restart` for SQL Server, Python ML, Engine, and Dashboard, plus a live merged log viewer.
+- **Launcher** (`.NET 10` WPF): Control Center with one-click `START ALL` / `STOP ALL`, individual `Start` / `Stop` / `Restart`, live logs, **SQL Server Setup Wizard** (DPAPI-protected SQL Auth), **Python ML Setup Wizard**, **Diagnostics** (secret-redacted report), and **Requirements** summary.
 - **Engine** (`.NET 10`, ManagedNativeWifi, Grpc.AspNetCore): Scan loop with duplicate/freshness tracking, persistence, gRPC server (`:5050`). Runs standalone — Python is optional.
 - **Python** (optional, gRPC `:5051`): LSTM/CNN motion scores, spatial zone inference, RF disturbance detection. Engine falls back to rule-based `MotionDetectorService` when Python is unavailable.
 - **SQL Server** (`StarSensing` DB, optional): Single source of truth, schema auto-created on first run.
-- **Dashboard** (`.NET 10` WPF): Obsidian Command Center featuring **Live Sensing** (default opening workspace with 5 modes, 5-group Intelligence Panel, and synchronized timeline) plus all 7 original tabs.
+- **Dashboard** (`.NET 10` WPF): Obsidian Command Center featuring **Live Sensing** (default opening workspace), **Environment Digital Twin** (interactive 2D/3D user-defined room editor & RF overlays), and all 7 original tabs.
 
 Motion confidence formula: `max(rule-based, LSTM×0.85, CNN×0.75)`.
 
@@ -87,7 +87,7 @@ scripts/                     Setup, launch, purge, and Publish-Portable.ps1 scri
 docs/                        V3.5 implementation guide & screenshots
 ```
 
-See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, and [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md) for V3.5 architecture.
+See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), and [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md).
 
 ## Getting started
 
