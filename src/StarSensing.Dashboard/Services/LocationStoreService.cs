@@ -9,8 +9,7 @@ namespace StarSensing.Dashboard.Services;
 /// </summary>
 public sealed class LocationStoreService
 {
-    private const string ConnectionString =
-        "Server=localhost;Database=StarSensing;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False;";
+    private static string ConnectionString => DashboardConfig.ConnectionString;
 
     private bool _initialized;
 

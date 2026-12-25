@@ -41,9 +41,8 @@ Wrong password → setup aborts; nothing is installed.
 
 | Component | Version | Checked by setup | Auto-install (password `7787`) |
 |-----------|---------|------------------|--------------------------------|
-| **.NET SDK** | **8.x** | Yes | `winget install Microsoft.DotNet.SDK.8` |
-| **.NET SDK** | **9.x** | Yes | `winget install Microsoft.DotNet.SDK.9` |
-| **Python** | **3.10+** (3.12 recommended) | Yes | `winget install Python.Python.3.12` |
+| **.NET SDK** | **10.x** | Yes | `winget install Microsoft.DotNet.SDK.10` |
+| **Python** | **3.10+** (3.11/3.12 recommended) | Yes | `winget install Python.Python.3.12` |
 | **SQL Server** | Express or full, local | Yes (connection test) | Manual — start service / install Express |
 | **ODBC Driver 17** | For SQL Server | Yes | `winget install Microsoft.msodbcsql.17` |
 | **Python venv** | `src/StarSensing.Python/venv` | Yes | `python -m venv venv` |
@@ -101,16 +100,38 @@ Copy `.env.example` to `.env` if starting fresh.
 ## What setup checks (in order)
 
 1. Windows OS  
-2. .NET 8 SDK (Engine)  
-3. .NET 9 SDK (Dashboard)  
-4. Python 3.10+  
-5. SQL Server connectivity  
-6. ODBC Driver 17  
-7. Python virtual environment  
-8. Python pip packages  
-9. Trained LSTM/CNN models  
-10. Wi-Fi adapter (warning only)  
-11. `StarSensing.slnx` present  
+2. .NET 10 SDK (Core, Engine, Dashboard)  
+3. Python 3.10+  
+4. SQL Server connectivity  
+5. ODBC Driver 17  
+6. Python virtual environment  
+7. Python pip packages  
+8. Trained LSTM/CNN models  
+9. Wi-Fi adapter (warning only)  
+10. `StarSensing.slnx` present  
+
+---
+
+## Centralized SQL & gRPC Configuration (Cross-Machine Portability)
+
+Dashboard and Python no longer require editing source code for non-`localhost` SQL instances (e.g., `localhost\SQLEXPRESS` or a remote host):
+
+- **Dashboard** (`Services/DashboardConfig.cs`):
+  - SQL connection string priority: `STAR_SENSING_CS` → `SQL_CONNECTION_STRING` → `appsettings.json` (`ConnectionStrings:StarSensing`) → `Server=localhost;...`
+  - Engine gRPC URL priority: `DASHBOARD_GRPC_URL` → `ENGINE_GRPC_URL` → `appsettings.json` (`EngineGrpcUrl`) → `http://localhost:5050`
+  - Default `src/StarSensing.Dashboard/appsettings.json` is copied beside the executable on build/publish.
+- **Engine** (`src/StarSensing.Engine/appsettings.json`): uses standard ASP.NET Core `ConnectionStrings:StarSensing` and `Kestrel:Endpoints:gRPC:Url`.
+- **Python** (`bearing_store.py` / `train_models.py`): `STAR_SENSING_CS` → `SQL_CONNECTION_STRING` → `DEFAULT_CS` (automatically normalizes `.NET` `True`/`False` booleans to ODBC `yes`/`no`).
+
+---
+
+## Portable Windows Bundle & CI Pipeline
+
+- **Self-contained bundle:** Run `.\scripts\Publish-Portable.ps1` (or `-Zip`) to publish `Engine` and `Dashboard` as self-contained `win-x64` executables under `artifacts/portable/` along with staged Python sources (excluding `venv`/`__pycache__`). Target PCs do not need `.NET 10 SDK` installed for Engine/Dashboard.
+- **GitHub Actions CI:** Defined in `.github/workflows/ci.yml` (`windows-latest`):
+  - `.NET 10` restore, Release build, and `StarSensing.Tests`.
+  - Python `3.11` `compileall` syntax check and `unittest` suite.
+  - On manual `workflow_dispatch` or `v*` tags, builds and uploads `star-sensing-win-x64` (`artifacts/portable.zip`).
 
 ---
 

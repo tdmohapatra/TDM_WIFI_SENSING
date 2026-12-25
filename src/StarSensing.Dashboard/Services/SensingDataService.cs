@@ -87,8 +87,7 @@ public sealed class ReplayFrame
 /// </summary>
 public sealed class SensingDataService
 {
-    private const string ConnectionString =
-        "Server=localhost;Database=StarSensing;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False;";
+    private static string ConnectionString => DashboardConfig.ConnectionString;
 
     private static bool TryGetOrdinal(SqlDataReader r, string name, out int ordinal)
     {

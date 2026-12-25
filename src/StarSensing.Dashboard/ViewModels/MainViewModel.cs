@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using StarSensing.Core.Protos;
@@ -17,11 +18,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly CompassService _compass = new();
     private readonly TimeRangeService _timeRange = new();
     private readonly HistoricalTimelineService _timeline;
+    private readonly DispatcherTimer _freshBadgeTimer;
+    private DateTimeOffset? _lastFreshUtc;
 
     [ObservableProperty] private string _connectionStatus = "Connecting to Engine (:5050)...";
     [ObservableProperty] private string _engineBadge = "ENGINE: CONNECTING";
     [ObservableProperty] private string _mlBadge = "ML: WAITING";
     [ObservableProperty] private string _rateBadge = "RF: calibrating";
+    [ObservableProperty] private string _freshAgeBadge = "AGE: NO DATA";
     [ObservableProperty] private string _locationBadge = "LOCATION UNCERTAIN";
     [ObservableProperty] private bool _isEngineOnline;
     [ObservableProperty] private bool _isPythonActive;
@@ -30,7 +34,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _soundEnabled = true;
     [ObservableProperty] private bool _clickSoundEnabled = false;
     [ObservableProperty] private bool _isSidebarExpanded = true;
-    [ObservableProperty] private int _selectedTabIndex;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageTitle))]
+    private int _selectedTabIndex;
+
+    public string PageTitle => SelectedTabIndex switch
+    {
+        0 => "LIVE SENSING",
+        1 => "SIGNAL MONITOR",
+        2 => "HEATMAP",
+        3 => "RADAR",
+        4 => "AREA MAP",
+        5 => "SOLIDVIEW",
+        6 => "MOTION",
+        7 => "OPERATIONS",
+        _ => "RF COMMAND"
+    };
 
     public GridLength SidebarWidth => new(IsSidebarExpanded ? 210 : 64);
     public Visibility SidebarLabelVisibility => IsSidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
@@ -48,6 +67,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public BearingStoreService BearingStore => _bearingStore;
     public CompassService Compass => _compass;
 
+    public LiveSensingViewModel LiveSensingVM { get; }
     public SignalMonitorViewModel SignalMonitorVM { get; }
     public HeatmapViewModel HeatmapVM { get; }
     public RadarViewModel RadarVM { get; }
@@ -70,18 +90,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _environmentStream.ConnectionChanged += OnStreamConnectionChanged;
         _environmentStream.StateReceived += UpdateStatusFromState;
 
-        ConnectCommand.Execute(null);
-
         SignalMonitorVM = new SignalMonitorViewModel(_grpcService, _networkFilterManager, _environmentStream, _bearingStore, _measurementStream);
         HeatmapVM = new HeatmapViewModel(_grpcService, _networkFilterManager, _environmentStream, _bearingStore, _timeRange, _timeline, _sensingData, _measurementStream);
+        LiveSensingVM = new LiveSensingViewModel(_networkFilterManager, _environmentStream, _measurementStream, _bearingStore, _compass, HeatmapVM.SpatialMemory, _sensingData, _timeRange, _timeline);
         RadarVM = new RadarViewModel(_grpcService, _networkFilterManager, _environmentStream, _measurementStream);
         MotionVM = new MotionViewModel(_environmentStream, _sensingData, _timeRange, _timeline);
         AreaMapVM = new AreaMapViewModel(_grpcService, _networkFilterManager, _environmentStream, _bearingStore, _compass, _timeline, _timeRange, _measurementStream);
         NetworkOpsVM = new NetworkOpsViewModel();
         SolidViewVM = new SolidViewViewModel(_grpcService, _networkFilterManager, _environmentStream, _measurementStream);
 
-        _measurementStream.Start(_grpcService);
-        _environmentStream.Start(_grpcService);
+        _freshBadgeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _freshBadgeTimer.Tick += (_, _) =>
+        {
+            if (_lastFreshUtc == null) { FreshAgeBadge = "AGE: NO DATA"; return; }
+            double age = Math.Max(0, (DateTimeOffset.UtcNow - _lastFreshUtc.Value).TotalSeconds);
+            FreshAgeBadge = age < 1.0 ? "AGE: <1s" : $"AGE: {age:F0}s";
+        };
+        _freshBadgeTimer.Start();
+
+        ConnectCommand.Execute(null);
     }
 
     private void OnStreamConnectionChanged(bool connected)
@@ -120,6 +147,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         string rate = state.EffectiveSampleRateHz > 0 ? $"{state.EffectiveSampleRateHz:F2} Hz" : "calibrating";
         RateBadge = $"{rate} · {state.FreshApCount} fresh / {state.DuplicateApCount} cached";
+        if (state.FreshApCount > 0)
+        {
+            _lastFreshUtc = DateTimeOffset.UtcNow;
+            FreshAgeBadge = "AGE: <1s";
+        }
 
         string loc = string.IsNullOrWhiteSpace(state.LocationStatus) ? "LOCATION UNCERTAIN" : state.LocationStatus;
         IsLocationUncertain = !string.Equals(loc, "OK", StringComparison.OrdinalIgnoreCase);
@@ -151,6 +183,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _freshBadgeTimer.Stop();
+        LiveSensingVM.Dispose();
         _measurementStream.Dispose();
         _environmentStream.Dispose();
         _compass.Dispose();

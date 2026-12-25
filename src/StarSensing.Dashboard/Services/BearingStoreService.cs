@@ -8,8 +8,7 @@ namespace StarSensing.Dashboard.Services;
 /// </summary>
 public sealed class BearingStoreService
 {
-    private const string ConnectionString =
-        "Server=localhost;Database=StarSensing;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False;";
+    private static string ConnectionString => DashboardConfig.ConnectionString;
 
     private readonly Dictionary<string, (double Deg, string Source)> _cache = new(StringComparer.OrdinalIgnoreCase);
     private double _northOffsetDeg;

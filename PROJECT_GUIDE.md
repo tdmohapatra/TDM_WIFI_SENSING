@@ -2,7 +2,7 @@
 
 > **For AI agents and developers:** Read this file **first** before searching the codebase for any STAR_SENSING task. It maps features → files, data flows, and common change locations.
 
-Last updated: 2026-06-04 (bearing calibration + Wi-Fi profiles)
+Last updated: 2026-12-26 (.NET 10 + V3 Option B UI + V3.5 Unified Live Sensing Command Center)
 
 ---
 
@@ -10,10 +10,10 @@ Last updated: 2026-06-04 (bearing calibration + Wi-Fi profiles)
 
 STAR_SENSING is a **Wi-Fi passive sensing** stack for Windows:
 
-1. **Engine** (.NET 8) scans nearby Wi-Fi access points every ~50 ms via Windows APIs.
-2. **Python** (optional, port 5051) runs ML signal processing — motion detection, LSTM/CNN scores, spatial zones, anomalies.
-3. **SQL Server** stores raw scans, ML features, motion events, zones, and saved map locations.
-4. **Dashboard** (WPF .NET 9) visualizes live streams and historical replay across 7 tabs.
+1. **Engine** (.NET 10) polls Windows Wi-Fi APIs (~50 ms loop; fresh OS scans occur ~0.2–0.5 Hz) with freshness/duplicate tracking.
+2. **Python** (optional, port 5051) runs ML signal processing — motion detection, LSTM/CNN scores, spatial zones, RF disturbances, anomalies.
+3. **SQL Server** stores raw scans, ML features, motion events, zones, RF disturbances, and saved map locations.
+4. **Dashboard** (WPF .NET 10) visualizes live streams and historical replay via the default **Live Sensing Command Center** plus all **7 original tabs** (`Signal Monitor`, `Heatmap`, `Radar`, `Area Map`, `SolidView`, `Motion`, `Operations`).
 
 ---
 
@@ -33,10 +33,11 @@ STAR_SENSING/
 
 | Project | Target | Role |
 |---------|--------|------|
-| `StarSensing.Core` | net8.0 | Proto source of truth, C# models, interfaces |
-| `StarSensing.Engine` | net8.0 | Background scan loop, persistence, gRPC `:5050` |
-| `StarSensing.Dashboard` | net9.0-windows | WPF client, direct SQL for locations/replay |
-| `StarSensing.Python` | Python 3 + venv | gRPC ML server `:5051`, model training |
+| `StarSensing.Core` | `net10.0` | Proto source of truth, C# models, interfaces |
+| `StarSensing.Engine` | `net10.0` | Background scan loop, freshness tracking, persistence, gRPC `:5050` |
+| `StarSensing.Dashboard` | `net10.0-windows10.0.19041.0` | WPF client (Obsidian Command Center, Live Sensing + 7 tabs), direct SQL for locations/replay |
+| `StarSensing.Python` | Python 3.10+ venv | gRPC ML server `:5051`, model training |
+| `tests/StarSensing.Tests` | `net10.0-windows10.0.19041.0` | xUnit automated tests |
 
 ---
 
@@ -290,23 +291,29 @@ Regenerated C# stubs: `StarSensing.Core` build output. Python stubs: `src/StarSe
 
 | Path | Purpose |
 |------|---------|
-| `Views/MainWindow.xaml` | Tab shell, Sound toggle, connection status bar |
-| `ViewModels/MainViewModel.cs` | Creates shared services, wires all tab VMs, connects gRPC |
-| `Themes/DarkTheme.xaml` | Neon cyan dark theme resources |
+| `Views/MainWindow.xaml` (`.cs`) | Collapsible left nav rail (`210px`/`64px`), `54px` command header with status pill badges, bottom status strip, hosts Live Sensing + 7 tabs |
+| `ViewModels/MainViewModel.cs` | Creates shared services, wires all ViewModels (Live Sensing default index `0`), tracks dynamic `PageTitle` & `FreshAgeBadge`, disposes cleanly |
+| `Themes/DarkTheme.xaml` | Obsidian Command Center palette & full implicit dark WPF control styles |
+| `Controls/TimeRangeReplayBar.xaml` (`.cs`) | Shared Live/History, `5m`/`15m`/`30m`/`1h`/`24h`, Play/Pause/Stop/Reload SQL, scrub bar (`PlayBtn` disabled when `HasFrames == false`) |
 
 ### Shared services (`Services/`)
 
 | File | Purpose |
 |------|---------|
 | `GrpcClientService.cs` | gRPC channel to Engine :5050 |
+| `MeasurementStreamService.cs` | **Single** shared `StreamMeasurements` stream with reconnect backoff |
 | `EnvironmentStreamService.cs` | **Single** shared `StreamEnvironmentState`; updates `NetworkFilterManager` |
 | `NetworkFilterManager.cs` | Master AP list, selection, per-AP ML metrics (`UpdateProcessedSignal`) |
 | `LocationStoreService.cs` | Save/load locations; bearing snapshot on save |
-| `BearingStoreService.cs` | **Persistent per-BSSID bearing** (`RouterBearings` table), north offset, compass convention (0°=N) |
+| `BearingStoreService.cs` | **Persistent per-BSSID bearing** (`RouterBearings` table), north offset, compass convention (0°=N, 90°=E) |
 | `CompassService.cs` | Device compass heading for bearing capture (when sensor available) |
+| `SpatialMemoryStore.cs` | Long-term motion & conservative RF disturbance memory (`spatial-memory.json` v2, backward compatible) |
+| `TimeRangeService.cs` | Shared Live vs. Historical range state (`5m`/`15m`/`30m`/`1h`/`24h`) |
+| `HistoricalTimelineService.cs` | Shared SQL replay loader & play/pause/scrub controller (`HasFrames`) |
+| `ChartThemeHelper.cs` | Shared dark ScottPlot theme configurator |
 | `WifiOperationsService.cs` | `netsh` scan/connect/profiles/password reveal |
-| `SensingDataService.cs` | SQL reads for motion replay, zones, events |
-| `SoundService.cs` | Audio feedback (Radar tab); toggled from MainWindow |
+| `SensingDataService.cs` | SQL reads for motion replay, zones, events, disturbances |
+| `SoundService.cs` | Optional RF alerts (`Enabled`) & separate click tones (`ClicksEnabled = false` default) |
 | `MapImageService.cs` | Map rendering helpers |
 
 ### Models
@@ -317,9 +324,19 @@ Regenerated C# stubs: `StarSensing.Core` build output. Python stubs: `src/StarSe
 
 ---
 
-## 12. Dashboard Tabs — Features & Files
+## 12. Dashboard Workspaces — Features & Files
 
-Tabs defined in `MainWindow.xaml`. Each tab = `View` + `ViewModel`.
+Defined in `Views/MainWindow.xaml` (`Live Sensing` opens by default at index `0`; all 7 original tabs remain at indices `1–7`).
+
+### Live Sensing (V3.5 Default Workspace)
+
+| | |
+|---|---|
+| **View** | `Views/LiveSensingView.xaml` (+ `.xaml.cs` — cached SkiaSharp 3D viewport, paused when hidden, `Cleanup()` resource disposal) |
+| **ViewModel** | `ViewModels/LiveSensingViewModel.cs` |
+| **Features** | 5 modes (`Combined`, `Motion`, `RF Strength`, `Zones`, `Disturbances`), layer toggles, Top-20 online AP cap, orbit/pan/zoom/fit/reset/fullscreen, click AP/zone inspect & hover tooltip, collapsible `320px` 5-group **Live Intelligence Panel**, bottom **Activity Timeline** with synchronized `TimeRangeReplayBar` |
+| **Data** | Reuses shared `NetworkFilterManager`, `EnvironmentStreamService`, `MeasurementStreamService`, `BearingStoreService`, `CompassService`, `HeatmapVM.SpatialMemory`, `SensingDataService`, `TimeRangeService`, `HistoricalTimelineService` (zero duplicate gRPC streams) |
+| **Docs** | `docs/LIVE_SENSING_V35_IMPLEMENTATION.md` |
 
 ### Signal Monitor
 
@@ -391,14 +408,14 @@ Tabs defined in `MainWindow.xaml`. Each tab = `View` + `ViewModel`.
 
 `MainViewModel` constructor creates **one** instance each of:
 - `GrpcClientService`
-- `NetworkFilterManager` (shared across tabs)
-- `EnvironmentStreamService` (shared env stream)
 - `BearingStoreService` (shared bearing calibration)
+- `NetworkFilterManager` (shared across workspaces)
+- `MeasurementStreamService` (single shared `StreamMeasurements`)
+- `EnvironmentStreamService` (single shared `StreamEnvironmentState`)
+- `SensingDataService`, `TimeRangeService`, `HistoricalTimelineService`
 - `CompassService`
 
-Each tab ViewModel receives the shared instances so AP selection and ML metrics stay in sync.
-
-**Note:** Several tabs also open their own `StreamMeasurements` gRPC call (duplicate streams — known optimization opportunity).
+`HeatmapVM.SpatialMemory` is also shared directly with `LiveSensingVM` (single `spatial-memory.json` instance). Every workspace subscribes to the shared streams without opening redundant gRPC connections.
 
 ---
 
@@ -472,4 +489,6 @@ cd src/StarSensing.Python
 
 ## 18. Related Docs
 
+- `STAR_SENSING_UI_AUDIT.md` — V2 UI/UX audit baseline + V3 Option B implementation & verification log.
+- `docs/LIVE_SENSING_V35_IMPLEMENTATION.md` — V3.5 Unified Live Sensing Command Center architecture, rendering lifecycle, performance, tests & limitations.
 - `TDM_REFERENCE/ARCHITECTURE.md` — early architecture notes; **prefer this file** for current SQL Server layout and file map.

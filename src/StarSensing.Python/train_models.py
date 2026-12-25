@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from bearing_store import load_bearings_from_sql
+from bearing_store import load_bearings_from_sql, resolve_connection_string
 from cnn_heatmap import GRID, build_activity_grid, normalize_activity_grid
 from lstm_predictor import N_FEATURES, SEQ_LEN
 from map_geometry import positions_from_signals
@@ -43,7 +43,7 @@ BatchRecord = tuple[str, list[dict], float]
 
 def _pyodbc_connect(connection_string: str):
     import pyodbc  # type: ignore
-    cs = connection_string.strip()
+    cs = resolve_connection_string(connection_string)
     if "DRIVER=" not in cs.upper():
         cs = f"DRIVER={{ODBC Driver 17 for SQL Server}};{cs}"
     return pyodbc.connect(cs)
@@ -365,18 +365,19 @@ def train_zone(x: np.ndarray, y: np.ndarray, epochs: int, out_dir: Path) -> None
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train StarSensing LSTM + CNN + zone models")
-    parser.add_argument("--connection-string", default=os.environ.get("STAR_SENSING_CS", DEFAULT_CS))
+    parser.add_argument("--connection-string", default=None)
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--models-dir", default="models")
     parser.add_argument("--max-rows", type=int, default=0, help="Max WiFi_Features rows (0 = all)")
     parser.add_argument("--map-radius-m", type=float, default=30.0)
     args = parser.parse_args()
+    cs = resolve_connection_string(args.connection_string)
 
-    bearings = load_bearings_from_sql(args.connection_string)
+    bearings = load_bearings_from_sql(cs)
     logger.info("Using %d calibrated bearings for map-aligned grids.", len(bearings))
 
-    zone_labels = _load_zone_labels(args.connection_string)
-    batches = _load_batches(args.connection_string, args.max_rows)
+    zone_labels = _load_zone_labels(cs)
+    batches = _load_batches(cs, args.max_rows)
     if not batches:
         batches = _synthetic_batches()
 

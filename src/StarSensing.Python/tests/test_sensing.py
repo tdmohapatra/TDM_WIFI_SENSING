@@ -187,5 +187,31 @@ class CorrelationTests(unittest.TestCase):
         self.assertNotIn("_timestamps", enriched[0])
 
 
+class ConfigTests(unittest.TestCase):
+    def test_bearing_store_resolves_and_normalizes_sql_env(self):
+        import os
+        from bearing_store import resolve_connection_string
+
+        prev_cs = os.environ.pop("STAR_SENSING_CS", None)
+        prev_sql = os.environ.get("SQL_CONNECTION_STRING")
+        try:
+            os.environ["SQL_CONNECTION_STRING"] = (
+                r"Server=localhost\SQLEXPRESS;Database=StarSensing;"
+                "Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False;"
+            )
+            cs = resolve_connection_string()
+            self.assertIn(r"localhost\SQLEXPRESS", cs)
+            self.assertIn("Trusted_Connection=yes", cs)
+            self.assertIn("TrustServerCertificate=yes", cs)
+            self.assertIn("Encrypt=no", cs)
+        finally:
+            if prev_cs is not None:
+                os.environ["STAR_SENSING_CS"] = prev_cs
+            if prev_sql is not None:
+                os.environ["SQL_CONNECTION_STRING"] = prev_sql
+            else:
+                os.environ.pop("SQL_CONNECTION_STRING", None)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -19,7 +19,7 @@
 
     <Grid Background="{StaticResource BgBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="48"/>
+            <RowDefinition Height="54"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="28"/>
         </Grid.RowDefinitions>
@@ -42,8 +42,10 @@
                     <Ellipse Width="9" Height="9" Fill="{StaticResource NeonCyanBrush}" Margin="0,0,8,0"/>
                     <TextBlock Text="STAR_SENSING" Foreground="{StaticResource NeonCyanBrush}"
                                FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <TextBlock Text="RF COMMAND" Foreground="{StaticResource TextMutedBrush}"
-                               FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,2,0,0"/>
+                    <TextBlock Text="·" Foreground="{StaticResource TextMutedBrush}"
+                               FontSize="14" VerticalAlignment="Center" Margin="7,0"/>
+                    <TextBlock Text="{Binding PageTitle}" Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Live Status Badges -->
@@ -79,6 +81,10 @@
                     <Border Style="{StaticResource StatusPill}">
                         <TextBlock Text="{Binding RateBadge}" FontSize="10" FontFamily="{StaticResource MonoFont}"
                                    Foreground="{StaticResource TextPrimaryBrush}"/>
+                    </Border>
+                    <Border Style="{StaticResource StatusPill}">
+                        <TextBlock Text="{Binding FreshAgeBadge}" FontSize="10" FontFamily="{StaticResource MonoFont}"
+                                   Foreground="{StaticResource NeonCyanBrush}"/>
                     </Border>
                     <Border Style="{StaticResource StatusPill}">
                         <TextBlock Text="{Binding LocationBadge}" FontSize="10" FontWeight="SemiBold" FontFamily="{StaticResource MonoFont}">
@@ -129,6 +135,16 @@
 
                         <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
                                      IsChecked="True" Tag="0" Checked="OnNavRadioChecked"
+                                     ToolTip="Live Sensing Command Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="◈" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="Live Sensing" VerticalAlignment="Center" Margin="6,0,0,0"
+                                           Visibility="{Binding SidebarLabelVisibility}"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
+                                     Tag="1" Checked="OnNavRadioChecked"
                                      ToolTip="Signal Monitor">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="◉" Width="28" TextAlignment="Center" FontSize="14"/>
@@ -138,7 +154,7 @@
                         </RadioButton>
 
                         <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="1" Checked="OnNavRadioChecked"
+                                     Tag="2" Checked="OnNavRadioChecked"
                                      ToolTip="Heatmap (Channel &amp; Spatial 3D)">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="▦" Width="28" TextAlignment="Center" FontSize="14"/>
@@ -148,7 +164,7 @@
                         </RadioButton>
 
                         <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="2" Checked="OnNavRadioChecked"
+                                     Tag="3" Checked="OnNavRadioChecked"
                                      ToolTip="Radar Sweep">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="◎" Width="28" TextAlignment="Center" FontSize="14"/>
@@ -158,17 +174,17 @@
                         </RadioButton>
 
                         <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="3" Checked="OnNavRadioChecked"
+                                     Tag="4" Checked="OnNavRadioChecked"
                                      ToolTip="Area Map (3D APs &amp; Calibration)">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="◈" Width="28" TextAlignment="Center" FontSize="14"/>
+                                <TextBlock Text="⌖" Width="28" TextAlignment="Center" FontSize="14"/>
                                 <TextBlock Text="Area Map" VerticalAlignment="Center" Margin="6,0,0,0"
                                            Visibility="{Binding SidebarLabelVisibility}"/>
                             </StackPanel>
                         </RadioButton>
 
                         <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="4" Checked="OnNavRadioChecked"
+                                     Tag="5" Checked="OnNavRadioChecked"
                                      ToolTip="SolidView 3D Waveforms">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="▤" Width="28" TextAlignment="Center" FontSize="14"/>
@@ -178,7 +194,7 @@
                         </RadioButton>
 
                         <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="5" Checked="OnNavRadioChecked"
+                                     Tag="6" Checked="OnNavRadioChecked"
                                      ToolTip="Motion &amp; SQL Replay">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="◷" Width="28" TextAlignment="Center" FontSize="14"/>
@@ -193,7 +209,7 @@
                                    Visibility="{Binding SidebarLabelVisibility}"/>
 
                         <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="6" Checked="OnNavRadioChecked"
+                                     Tag="7" Checked="OnNavRadioChecked"
                                      ToolTip="Wi-Fi Operations &amp; Diagnostics">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="⚙" Width="28" TextAlignment="Center" FontSize="14"/>
@@ -205,7 +221,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- Content Host (tab headers hidden; keeps TabItem automation & exact 7 views) -->
+            <!-- Content Host (tab headers hidden; keeps TabItem automation, Live Sensing default + all 7 existing tabs) -->
             <TabControl Grid.Column="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
                         Background="{StaticResource BgBrush}" BorderThickness="0">
                 <TabControl.Template>
@@ -213,6 +229,9 @@
                         <ContentPresenter ContentSource="SelectedContent"/>
                     </ControlTemplate>
                 </TabControl.Template>
+                <TabItem Header="Live Sensing">
+                    <views:LiveSensingView x:Name="LiveSensingViewControl" DataContext="{Binding LiveSensingVM}"/>
+                </TabItem>
                 <TabItem Header="Signal Monitor">
                     <views:SignalMonitorView DataContext="{Binding SignalMonitorVM}"/>
                 </TabItem>

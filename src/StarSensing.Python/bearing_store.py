@@ -16,6 +16,24 @@ DEFAULT_CS = (
 )
 
 
+def resolve_connection_string(override: str | None = None) -> str:
+    """Resolve SQL Server connection string from override, env vars, or localhost default."""
+    raw = (
+        override
+        or os.environ.get("STAR_SENSING_CS")
+        or os.environ.get("SQL_CONNECTION_STRING")
+        or DEFAULT_CS
+    ).strip()
+    # Normalize .NET SqlClient booleans for pyodbc.
+    raw = (
+        raw.replace("Trusted_Connection=True", "Trusted_Connection=yes")
+           .replace("TrustServerCertificate=True", "TrustServerCertificate=yes")
+           .replace("Encrypt=False", "Encrypt=no")
+           .replace("Encrypt=True", "Encrypt=yes")
+    )
+    return raw
+
+
 class BearingStore:
     def __init__(
         self,
@@ -23,7 +41,7 @@ class BearingStore:
         refresh_interval_sec: float = 60.0,
         map_radius_m: float = DEFAULT_MAP_RADIUS_M,
     ):
-        self._cs = connection_string or os.environ.get("STAR_SENSING_CS", DEFAULT_CS)
+        self._cs = resolve_connection_string(connection_string)
         self._refresh_interval = refresh_interval_sec
         self._map_radius_m = map_radius_m
         self._bearings: dict[str, float] = {}

@@ -71,7 +71,7 @@ public partial class SignalMonitorView : UserControl
 
     private void ViewModel_OnDataReceived(MeasurementBatch batch)
     {
-        if (_viewModel == null || !IsVisible || !_viewModel.IsChartVisible) return;
+        if (_viewModel == null) return;
 
         foreach (var m in batch.Measurements)
         {
@@ -87,6 +87,7 @@ public partial class SignalMonitorView : UserControl
                 pts.RemoveAt(0);
         }
 
+        if (!IsVisible || !_viewModel.IsChartVisible) return;
         if ((DateTimeOffset.UtcNow - _lastChartRefresh).TotalMilliseconds < 400)
             return;
         _lastChartRefresh = DateTimeOffset.UtcNow;
@@ -123,6 +124,11 @@ public partial class SignalMonitorView : UserControl
         RssiPlot.Plot.Axes.Bottom.TickLabelStyle.ForeColor = ChartThemeHelper.AxisFg;
         if (targets.Any(t => _series[t.Bssid].Count >= 2))
             RssiPlot.Plot.Axes.AutoScaleX();
+        else
+        {
+            var now = DateTime.Now;
+            RssiPlot.Plot.Axes.SetLimitsX(now.AddSeconds(-60).ToOADate(), now.ToOADate());
+        }
         RssiPlot.Plot.Axes.SetLimitsY(-100, -20);
         RssiPlot.Refresh();
     }

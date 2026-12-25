@@ -5,6 +5,7 @@
 # --- .NET ---
 bin/
 obj/
+artifacts/
 *.user
 *.suo
 .vs/

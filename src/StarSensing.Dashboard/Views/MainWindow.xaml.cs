@@ -12,7 +12,11 @@ namespace StarSensing.Dashboard.Views
 
             // Global click sound for every button in the app.
             AddHandler(Button.ClickEvent, new RoutedEventHandler(OnAnyButtonClick), true);
-            Closed += (_, _) => (DataContext as IDisposable)?.Dispose();
+            Closed += (_, _) =>
+            {
+                LiveSensingViewControl.Cleanup();
+                (DataContext as IDisposable)?.Dispose();
+            };
         }
 
         private void OnAnyButtonClick(object sender, RoutedEventArgs e) => SoundService.Click();

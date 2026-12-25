@@ -1,0 +1,434 @@
+<UserControl x:Class="StarSensing.Dashboard.Views.LiveSensingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
+             xmlns:controls="clr-namespace:StarSensing.Dashboard.Controls"
+             Background="{StaticResource BgBrush}"
+             SizeChanged="OnRootSizeChanged">
+    <UserControl.Resources>
+        <Style x:Key="ModePill" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Margin" Value="0,0,4,2"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        </Style>
+        <Style x:Key="GroupHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="MetricLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MetricVal" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="10,8,10,6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ═══ Mode & Layer Toolbar (Responsive Wrap) ═══ -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="8,6" Margin="0,0,0,6">
+            <DockPanel LastChildFill="True">
+                <!-- Right: Camera & Panel Controls -->
+                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <Button Content="−" Click="OnZoomOut" Width="28" Height="26" Padding="0" Margin="0,0,3,2" ToolTip="Zoom out"/>
+                    <Button Content="+" Click="OnZoomIn" Width="28" Height="26" Padding="0" Margin="0,0,3,2" ToolTip="Zoom in"/>
+                    <Button Content="Fit" Command="{Binding FitCameraCommand}" Padding="8,4" Margin="0,0,3,2" ToolTip="Fit active targets in view"/>
+                    <Button Content="Reset" Command="{Binding ResetCameraCommand}" Padding="8,4" Margin="0,0,6,2" ToolTip="Reset camera &amp; range"/>
+                    <Button Content="{Binding FullscreenButtonText}" Command="{Binding ToggleFullscreenCommand}" Padding="9,4" Margin="0,0,3,2"/>
+                    <Button Content="Intel" Command="{Binding ToggleIntelPanelCommand}" Padding="9,4" Margin="0,0,0,2"
+                            ToolTip="Collapse / expand Live Intelligence Panel"/>
+                </WrapPanel>
+
+                <!-- Left: 5 Visualization Modes + Layer Toggles -->
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="MODE" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="2,0,6,2"/>
+
+                    <Button Content="COMBINED" Command="{Binding SetModeCommand}" CommandParameter="Combined">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModePill}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsModeCombined}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource CyanMutedBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource NeonCyanBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="MOTION" Command="{Binding SetModeCommand}" CommandParameter="Motion">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModePill}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsModeMotion}" Value="True">
+                                        <Setter Property="Background" Value="#3A1D0B"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource MotionOrangeBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource MotionOrangeBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="RF STRENGTH" Command="{Binding SetModeCommand}" CommandParameter="RfStrength">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModePill}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsModeRfStrength}" Value="True">
+                                        <Setter Property="Background" Value="#14234A"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource ElectricBlueBrush}"/>
+                                        <Setter Property="Foreground" Value="#93C5FD"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="ZONES" Command="{Binding SetModeCommand}" CommandParameter="Zones">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModePill}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsModeZones}" Value="True">
+                                        <Setter Property="Background" Value="#352B08"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource WarningAmberBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="DISTURBANCES" Command="{Binding SetModeCommand}" CommandParameter="Disturbances">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModePill}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsModeDisturbances}" Value="True">
+                                        <Setter Property="Background" Value="#2A1245"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource DisturbancePurpleBrush}"/>
+                                        <Setter Property="Foreground" Value="#D8B4FE"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Border Width="1" Height="18" Background="{StaticResource BorderBrushDark}" Margin="6,0,8,2"/>
+
+                    <CheckBox Content="APs" IsChecked="{Binding ShowAps, Mode=TwoWay}" Margin="0,0,8,2"/>
+                    <CheckBox Content="Zones" IsChecked="{Binding ShowZones, Mode=TwoWay}" Margin="0,0,8,2"/>
+                    <CheckBox Content="Trails" IsChecked="{Binding ShowTrails, Mode=TwoWay}" Margin="0,0,8,2"/>
+                    <CheckBox Content="Disturbances" IsChecked="{Binding ShowDisturbances, Mode=TwoWay}"
+                              Foreground="#D8B4FE" Margin="0,0,4,2"/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ═══ Main Split: Central 3D Viewport + Right Intelligence Panel ═══ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="{Binding IntelPanelWidth, Mode=OneWay}"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Central Live 3D Viewport -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="2" ClipToBounds="True">
+                <Grid>
+                    <skia:SKElement Name="LiveCanvas"
+                                    PaintSurface="OnPaintLiveScene"
+                                    MouseWheel="OnCanvasMouseWheel"
+                                    MouseDown="OnCanvasMouseDown"
+                                    MouseMove="OnCanvasMouseMove"
+                                    MouseUp="OnCanvasMouseUp"
+                                    MouseLeave="OnCanvasMouseLeave"/>
+
+                    <!-- Top-Left Provenance & Mode Chip -->
+                    <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="10"
+                            Background="#CC0A1120" BorderBrush="{StaticResource BorderBrushDark}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,5" IsHitTestVisible="False">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource NeonCyanBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ProvenanceBanner}" FontSize="10" FontWeight="Bold"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding ModeDescription}" FontSize="10"
+                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Top-Right Range & AP Cap Chip -->
+                    <Border VerticalAlignment="Top" HorizontalAlignment="Right" Margin="10"
+                            Background="#CC0A1120" BorderBrush="{StaticResource BorderBrushDark}"
+                            BorderThickness="1" CornerRadius="6" Padding="9,5" IsHitTestVisible="False">
+                        <StackPanel>
+                            <TextBlock Text="{Binding ViewportRangeText}" FontSize="11" FontWeight="Bold"
+                                       FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding ApCapStatusText}" FontSize="10"
+                                       FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Contextual Selection Card (AP or Zone clicked) -->
+                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10,0,10,50" MaxWidth="420"
+                            Background="#EB0E1525" BorderBrush="{StaticResource NeonCyanBrush}"
+                            BorderThickness="1" CornerRadius="7" Padding="11,8"
+                            Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearSelectionCommand}"
+                                    Width="22" Height="22" Padding="0" Margin="8,0,0,0" VerticalAlignment="Top"
+                                    ToolTip="Clear selection"/>
+                            <StackPanel>
+                                <TextBlock Text="{Binding SelectionTitle}" FontSize="12" FontWeight="Bold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding SelectionProvenance}" FontSize="9.5" FontWeight="SemiBold"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}" Margin="0,1,0,3"/>
+                                <TextBlock Text="{Binding SelectionDetails}" FontSize="10.5"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Right Collapsible Intelligence Panel (5 Groups) -->
+            <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="8,0,0,0" Padding="10"
+                    Visibility="{Binding IsIntelPanelExpanded, Converter={StaticResource BoolToVis}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="LIVE INTELLIGENCE" FontSize="11" FontWeight="Bold"
+                                   Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,8"/>
+
+                        <!-- GROUP 1: MOTION INTELLIGENCE -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="1 · MOTION INTELLIGENCE" Style="{StaticResource GroupHeader}"/>
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ConfidenceTrend}"
+                                               FontSize="10" FontFamily="{StaticResource MonoFont}"
+                                               Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Bottom"/>
+                                    <TextBlock Text="{Binding MotionConfidenceText}" FontSize="26" FontWeight="Bold"
+                                               FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MotionOrangeBrush}"/>
+                                </DockPanel>
+                                <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding MotionConfidencePct, Mode=OneWay}"
+                                             Foreground="{StaticResource MotionOrangeBrush}" Margin="0,0,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Classification" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ActivityClassification}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Detection" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DetectionStatus}" Style="{StaticResource MetricVal}" Margin="8,0,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GROUP 2: SPATIAL ACTIVITY -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="2 · SPATIAL ACTIVITY" Style="{StaticResource GroupHeader}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Active zones" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ActiveZoneCount}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Primary zone" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TopZoneSummary}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="AP support" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TopZoneSupportText}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Localization" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding LocationStatus}" FontSize="10.5" FontWeight="Bold"
+                                               FontFamily="{StaticResource MonoFont}" HorizontalAlignment="Right" Margin="8,0,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource SuccessGreenBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsLocationUncertain}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GROUP 3: ML INFERENCE -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="3 · ML INFERENCE" Style="{StaticResource GroupHeader}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Pipeline" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding MlSourceText}" FontSize="11" FontWeight="SemiBold"
+                                               FontFamily="{StaticResource MonoFont}" HorizontalAlignment="Right" Margin="8,0,0,2">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPythonActive}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="LSTM / CNN" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" HorizontalAlignment="Right" Margin="8,0,0,2"
+                                               FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource MonoFont}"
+                                               Foreground="{StaticResource TextPrimaryBrush}">
+                                        <Run Text="{Binding LstmScoreText, Mode=OneWay}"/>
+                                        <Run Text=" / " Foreground="{StaticResource TextMutedBrush}"/>
+                                        <Run Text="{Binding CnnScoreText, Mode=OneWay}"/>
+                                    </TextBlock>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Stability" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding StabilityIndexText}" Style="{StaticResource MetricVal}"
+                                               Foreground="{StaticResource SuccessGreenBrush}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Model health" Style="{StaticResource MetricLabel}" VerticalAlignment="Top"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ModelHealthText}" Style="{StaticResource MetricVal}"
+                                               FontSize="10" TextWrapping="Wrap" TextAlignment="Right" TextTrimming="None" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Version" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ModelVersionText}" Style="{StaticResource MetricVal}"
+                                               Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GROUP 4: RF DISTURBANCES -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="4 · RF DISTURBANCES" Style="{StaticResource GroupHeader}" Foreground="#C084FC"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Active / Persistent" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" HorizontalAlignment="Right" Margin="8,0,0,2"
+                                               FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource MonoFont}"
+                                               Foreground="{StaticResource DisturbancePurpleBrush}">
+                                        <Run Text="{Binding ActiveDisturbanceCount, Mode=OneWay}"/>
+                                        <Run Text=" / " Foreground="{StaticResource TextMutedBrush}"/>
+                                        <Run Text="{Binding PersistentAttenuationCount, Mode=OneWay}"/>
+                                    </TextBlock>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Assessment" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DisturbanceSummary}" Style="{StaticResource MetricVal}"
+                                               Foreground="#E9D5FF" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Confidence" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DisturbanceConfidenceText}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
+                                               Text="Conservative RF attenuation only — not confirmed geometry"
+                                               FontSize="9.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GROUP 5: SENSOR HEALTH -->
+                        <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
+                                CornerRadius="6" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="5 · SENSOR HEALTH" Style="{StaticResource GroupHeader}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Engine" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding EngineStateText}" FontSize="11" FontWeight="SemiBold"
+                                               FontFamily="{StaticResource MonoFont}" HorizontalAlignment="Right" Margin="8,0,0,2">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource WarningAmberBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsEngineOnline}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource SuccessGreenBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="RF sample rate" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EffectiveRateText}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Last fresh scan" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LastFreshText}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Fresh / Cached" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding FreshCachedText}" Style="{StaticResource MetricVal}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Data age" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DataAgeText}" Style="{StaticResource MetricVal}"
+                                               Foreground="{StaticResource NeonCyanBrush}" Margin="8,0,0,2"/>
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="North offset" Style="{StaticResource MetricLabel}"/>
+                                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding NorthOffsetDeg, StringFormat={}{0:F0}°}" Style="{StaticResource MetricVal}"
+                                               Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- ═══ Bottom Activity Timeline & Synchronized Replay ═══ -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,6,0,0" Padding="8,6"
+                Height="176" Visibility="{Binding TimelineVisibility}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                    <TextBlock DockPanel.Dock="Left" Text="ACTIVITY TIMELINE" FontSize="10" FontWeight="Bold"
+                               Foreground="{StaticResource NeonCyanBrush}" VerticalAlignment="Center" Margin="2,0,10,0"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding TimelineHintText}" FontSize="10"
+                               Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"
+                               Margin="8,0,2,0" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+
+                <controls:TimeRangeReplayBar Grid.Row="1" Margin="0,0,0,5"/>
+
+                <ListView Grid.Row="2" ItemsSource="{Binding TimelineEvents}"
+                          SelectedItem="{Binding SelectedTimelineEvent, Mode=TwoWay}"
+                          BorderThickness="0" Background="#0A1120"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="4,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="68"/>
+                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="74"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding TimeText}" FontSize="10.5"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Category}" FontSize="10" FontWeight="Bold"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{Binding ColorHex}"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Provenance}" FontSize="9.5"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Message}" FontSize="11"
+                                           Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

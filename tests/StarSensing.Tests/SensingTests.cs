@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using StarSensing.Core.Models;
 using StarSensing.Dashboard.Models;
 using StarSensing.Dashboard.Services;
+using StarSensing.Dashboard.ViewModels;
 using StarSensing.Engine.Services;
 using Xunit;
 
@@ -184,6 +185,80 @@ public sealed class SensingTests
         finally
         {
             if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void LiveSensingViewModel_HonestDefaults_CapsTop20Online_AndSwitchesModes()
+    {
+        var bearings = new BearingStoreService();
+        var filter = new NetworkFilterManager(bearings);
+        var env = new EnvironmentStreamService(filter);
+        var meas = new MeasurementStreamService(filter);
+        var compass = new CompassService();
+        var memory = new SpatialMemoryStore();
+        var data = new SensingDataService();
+        var range = new TimeRangeService();
+        var timeline = new HistoricalTimelineService(data, range);
+
+        // Seed 28 online APs (strongest -32 dBm down to -86 dBm) and 4 offline APs.
+        for (int i = 0; i < 28; i++)
+            filter.UpdateNetwork($"AA:BB:CC:00:00:{i:X2}", $"AP-{i}", -32 - i * 2, 6, "2.4 GHz", 70, 2437000, isFresh: true);
+        for (int i = 0; i < 4; i++)
+        {
+            filter.UpdateNetwork($"FF:EE:DD:00:00:{i:X2}", $"OLD-{i}", -25, 1, "2.4 GHz", 90, 2412000, isFresh: true);
+            var oldNet = filter.GetNetwork($"FF:EE:DD:00:00:{i:X2}")!;
+            oldNet.LastSeen = DateTimeOffset.UtcNow.AddSeconds(-60);
+        }
+
+        using var vm = new LiveSensingViewModel(filter, env, meas, bearings, compass, memory, data, range, timeline);
+
+        Assert.Equal("NO DATA", vm.MotionConfidenceText);
+        Assert.Equal("NO DATA", vm.DataAgeText);
+        Assert.Equal("N/A", vm.EffectiveRateText);
+        Assert.Equal("N/A", vm.LstmScoreText);
+        Assert.Equal("LOCATION UNCERTAIN", vm.LocationStatus);
+        Assert.False(timeline.HasFrames);
+
+        Assert.Equal(20, vm.VisibleAps.Count);
+        Assert.DoesNotContain(vm.VisibleAps, a => a.Ssid.StartsWith("OLD-"));
+        Assert.Equal(-32, vm.VisibleAps[0].RssiDbm);
+
+        vm.SetModeCommand.Execute("RfStrength");
+        Assert.True(vm.IsModeRfStrength);
+        vm.SetModeCommand.Execute("Disturbances");
+        Assert.True(vm.IsModeDisturbances);
+        vm.SetModeCommand.Execute("Zones");
+        Assert.True(vm.IsModeZones);
+        vm.SetModeCommand.Execute("Motion");
+        Assert.True(vm.IsModeMotion);
+        vm.SetModeCommand.Execute("Combined");
+        Assert.True(vm.IsModeCombined);
+
+        vm.SelectAp("AA:BB:CC:00:00:00");
+        Assert.True(vm.HasSelection);
+        Assert.Contains("AP-0", vm.SelectionTitle);
+        vm.ClearSelectionCommand.Execute(null);
+        Assert.False(vm.HasSelection);
+    }
+
+    [Fact]
+    public void DashboardConfig_ReadsEnvironmentOverrides()
+    {
+        var prevCs = Environment.GetEnvironmentVariable("SQL_CONNECTION_STRING");
+        var prevUrl = Environment.GetEnvironmentVariable("DASHBOARD_GRPC_URL");
+        try
+        {
+            Environment.SetEnvironmentVariable("SQL_CONNECTION_STRING", @"Server=localhost\SQLEXPRESS;Database=StarSensing;");
+            Environment.SetEnvironmentVariable("DASHBOARD_GRPC_URL", "http://10.0.0.5:5050");
+
+            Assert.Equal(@"Server=localhost\SQLEXPRESS;Database=StarSensing;", DashboardConfig.ConnectionString);
+            Assert.Equal("http://10.0.0.5:5050", DashboardConfig.EngineGrpcUrl);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SQL_CONNECTION_STRING", prevCs);
+            Environment.SetEnvironmentVariable("DASHBOARD_GRPC_URL", prevUrl);
         }
     }
 }

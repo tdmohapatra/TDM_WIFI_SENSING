@@ -13,10 +13,13 @@
             <Button Content="1h" Click="OnRange1h" Padding="7,3" Margin="0,0,2,2"/>
             <Button Content="24h" Click="OnRange24h" Padding="7,3" Margin="0,0,8,2"/>
             <Button Content="▶" Name="PlayBtn" Click="OnPlayClick" Width="30" Padding="4,3" Margin="0,0,2,2"
+                    IsEnabled="{Binding Timeline.HasFrames}"
                     Foreground="{StaticResource SuccessGreenBrush}" ToolTip="Play loaded frames"/>
             <Button Content="⏸" Click="OnPauseClick" Width="30" Padding="4,3" Margin="0,0,2,2"
+                    IsEnabled="{Binding Timeline.IsPlaying}"
                     ToolTip="Pause replay"/>
             <Button Content="⏹" Click="OnStopClick" Width="30" Padding="4,3" Margin="0,0,4,2"
+                    IsEnabled="{Binding Timeline.IsHistoricalActive}"
                     Foreground="{StaticResource DangerRedBrush}" ToolTip="Stop replay"/>
             <Button Content="Reload SQL" Click="OnReloadClick" Padding="9,3" Margin="0,0,8,2"
                     Style="{StaticResource SuccessButton}" ToolTip="Query SQL Server history for the selected window"/>

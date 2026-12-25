@@ -21,7 +21,11 @@ public partial class HistoricalTimelineService : ObservableObject
     [ObservableProperty] private double _scrubPosition;
     [ObservableProperty] private string _statusText = "Live mode";
     [ObservableProperty] private string _timeText = "--";
-    [ObservableProperty] private int _frameCount;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFrames))]
+    private int _frameCount;
+
+    public bool HasFrames => FrameCount > 0;
 
     public IReadOnlyList<ReplayFrame> Frames => _frames;
 
@@ -52,7 +56,8 @@ public partial class HistoricalTimelineService : ObservableObject
         long fromMs = _timeRange.FromUtc.ToUnixTimeMilliseconds();
         long toMs = _timeRange.ToUtc.ToUnixTimeMilliseconds();
         var timeline = await _data.GetReplayTimelineAsync(fromMs, toMs, 800);
-        Application.Current.Dispatcher.Invoke(() =>
+        var disp = Application.Current?.Dispatcher;
+        void Apply()
         {
             _frames = timeline.ToList();
             FrameCount = _frames.Count;
@@ -64,7 +69,9 @@ public partial class HistoricalTimelineService : ObservableObject
                 : "No history in range — run Engine to collect data.";
             if (_frames.Count > 0)
                 ApplyFrame(_frames[0]);
-        });
+        }
+        if (disp != null && !disp.CheckAccess()) disp.Invoke(Apply);
+        else Apply();
     }
 
     [RelayCommand]
