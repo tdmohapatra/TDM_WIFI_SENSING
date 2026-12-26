@@ -1,5 +1,30 @@
 # Changelog
 
+## [3.8.0] - 2026-12-26
+
+### Changed & Optimized
+- **Python ML Inference & DSP (`src/StarSensing.Python/`):**
+  - `zone_predictor.py`: replaced Keras `model.predict(..., verbose=0)` with direct eager forward call `self._keras_model(flat_in, training=False).numpy()[0]` (**`82.85 → 29.77 ms`** median, `2.78×` faster).
+  - `server.py`, `spatial_inference.py`: reused `cnn_grid` from `cnn.analyze()` in `spatial.infer_spatial()` to eliminate duplicate 24×24 Gaussian grid construction.
+  - `signal_processor.py`: cached 2nd-order Butterworth coefficients via `@functools.lru_cache(maxsize=64)` and added finite-value guards.
+  - `feature_extractor.py`: switched `shannon_entropy` to `density=False` with finite filter; replaced `np.corrcoef` allocation with direct centered dot-product Pearson correlation guarded by `denom <= 1e-12` and clamped to `[-1, 1]` (**`DSP+FEAT 34.29 → 15.31 ms`** median, `2.24×` faster).
+  - `cnn_heatmap.py`: moved `scipy.ndimage.gaussian_filter` import to module top-level and replaced non-deterministic `hash()` fallback with `hashlib.blake2b`.
+  - Verified Python `ProcessBatch` total median latency dropped **`164.42 → 91.26 ms`** (`-44.5%`, `1.80×` faster) and Working Set dropped `395.2 → 380.0 MB` (TF `2.21.0`, 20 APs).
+- **Engine & SQL Server (`src/StarSensing.Engine/`):**
+  - `appsettings.json`: adjusted `ScanIntervalMs` from `50` to `200` (still ~10× faster than ~2 s OS scan cycle; reduces redundant Wi-Fi polling/allocations ~75%).
+  - `SmartMotionDetectorService.cs`: added `3 s` gRPC deadline (`DeadlineExceeded` handling), async `IsPythonPortReachableAsync` (`350 ms` timeout), and lightweight `Interlocked` telemetry counters (`DuplicateBatchesSkipped`, `PythonTimeouts`, `LastPythonRpcMs`, `LastProcessMs`, `LastSqlWriteMs`) logged every 60 processed batches.
+  - `SqlServerStoreService.cs`: upgraded `StoreBatchAsync` (`dbo.Measurements`) and `StoreFeaturesAsync` (`dbo.WiFi_Features`) to `SqlBulkCopy` inside the existing transaction when `count >= 4`.
+- **Dashboard (`src/StarSensing.Dashboard/`):**
+  - `EnvironmentDigitalTwinView.xaml.cs`: added `_sceneDirty` gate on the `33 ms` `DispatcherTimer` to avoid idle SkiaSharp repaints.
+
+### Added
+- **Control Center Performance & Accuracy Tab** (`src/StarSensing.Launcher/PerformanceMonitorService.cs`, `MainWindow.xaml/.cs`): 6th Launcher tab displaying per-process CPU%, Working Set RAM, threads, and handles with bounded `240`-sample history, `2 s` poll only while visible, `START`/`STOP BENCHMARK`, secret-redacted `EXPORT REPORT`, and `evaluation.py` reference card.
+- **Numerical Stability Regression Tests:** `MathAndBounds_EdgeCasesRemainNumericallyStable` (`tests/StarSensing.Tests/SensingTests.cs`) and `NumericalStabilityTests` (`src/StarSensing.Python/tests/test_sensing.py`).
+- **Documentation:** `docs/PERFORMANCE_ACCURACY_AUDIT.md`, `docs/PERFORMANCE_BENCHMARKS.md`, `docs/MATH_ML_ACCURACY_AUDIT.md`.
+
+### Fixed
+- Fixed an async initialization race in `EnvironmentDigitalTwinViewModel.InitializeAsync()` where background map loading could clear `_undoStack` after early user edits (guarded with `_userModified`), and updated `EnvironmentDigitalTwinViewModel_UndoRedo_AndHonestDefaults` to `await vm.InitializeAsync()`.
+
 ## [3.7.0] - 2026-12-26
 
 ### Added

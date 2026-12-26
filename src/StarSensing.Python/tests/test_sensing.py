@@ -213,5 +213,43 @@ class ConfigTests(unittest.TestCase):
                 os.environ.pop("SQL_CONNECTION_STRING", None)
 
 
+class NumericalStabilityTests(unittest.TestCase):
+    def test_zero_variance_nan_and_empty_inputs(self):
+        from feature_extractor import shannon_entropy, stability_index, compute_cross_correlations
+
+        self.assertEqual(shannon_entropy(np.array([-60.0, -60.0, -60.0])), 0.0)
+        self.assertEqual(shannon_entropy(np.array([np.nan, np.inf, -np.inf, -60.0])), 0.0)
+        self.assertEqual(stability_index([]), 1.0)
+        per, avg = compute_cross_correlations([])
+        self.assertEqual(per, {})
+        self.assertEqual(avg, 0.0)
+
+    def test_duplicate_timestamps_and_extreme_rssi(self):
+        proc = SignalProcessor(window_size=12, min_samples=3)
+        batch = _make_batch([
+            ("AA:BB:CC:00:00:99", -120, 500.0, False),
+            ("AA:BB:CC:00:00:99", -10, 500.0, False),
+            ("AA:BB:CC:00:00:99", -60, 500.0, False),
+        ])
+        out = proc.process_batch(batch)
+        # Same timestamp + changing values still never divides by zero or yields NaN/Inf.
+        for sig in out:
+            self.assertTrue(np.isfinite(sig["variance"]))
+            self.assertTrue(np.isfinite(sig["change_rate"]))
+            self.assertTrue(np.isfinite(sig["effective_sample_rate_hz"]))
+
+    def test_correlation_bounds_and_constant_series(self):
+        from feature_extractor import compute_cross_correlations
+        sigs = [
+            {"bssid": "A", "_history": np.array([-60.0, -60.0, -60.0, -60.0]), "_timestamps": np.array([1, 3, 5, 7])},
+            {"bssid": "B", "_history": np.array([-60.0, -65.0, -55.0, -60.0]), "_timestamps": np.array([1, 3, 5, 7])},
+            {"bssid": "C", "_history": np.array([-70.0, -75.0, -65.0, -70.0]), "_timestamps": np.array([1, 3, 5, 7])},
+        ]
+        per, avg = compute_cross_correlations(sigs)
+        self.assertEqual(per["A"], 0.0)
+        self.assertAlmostEqual(per["B"], 1.0, places=4)
+        self.assertAlmostEqual(avg, 1.0, places=4)
+
+
 if __name__ == "__main__":
     unittest.main()

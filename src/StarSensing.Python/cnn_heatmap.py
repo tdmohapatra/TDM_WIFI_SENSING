@@ -6,10 +6,12 @@ so low-amplitude noise frames never rescale to 1.0.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
 import numpy as np
+from scipy.ndimage import gaussian_filter
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +33,8 @@ def build_activity_grid(
         if positions and bssid in positions:
             x, y = positions[bssid]
         else:
-            h = abs(hash(bssid.upper())) % 10000
+            digest = hashlib.blake2b(bssid.upper().encode("utf-8"), digest_size=4).digest()
+            h = int.from_bytes(digest, "big") % 10000
             angle = (h % 360) / 360.0
             dist = 0.15 + (h % 100) / 200.0
             x = 0.5 + 0.4 * np.cos(angle * 2 * np.pi)
@@ -43,7 +46,6 @@ def build_activity_grid(
         grid[row, col] = max(grid[row, col], activity)
 
     if grid.max() > 0:
-        from scipy.ndimage import gaussian_filter
         grid = gaussian_filter(grid, sigma=0.8)
 
     return grid

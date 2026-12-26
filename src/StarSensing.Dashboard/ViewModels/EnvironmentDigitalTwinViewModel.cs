@@ -47,6 +47,7 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
 
     private readonly Stack<string> _undoStack = new();
     private readonly Stack<string> _redoStack = new();
+    private bool _userModified;
     private bool _disposed;
 
     public double[,] CoverageGrid { get; } = new double[CoverageGridSize, CoverageGridSize];
@@ -199,7 +200,8 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
         var loaded = await _mapService.LoadOrCreateDefaultAsync();
         RunOnUi(() =>
         {
-            ApplyLoadedMap(loaded);
+            if (!_userModified)
+                ApplyLoadedMap(loaded);
             RefreshEnvironmentList();
         });
     }
@@ -346,6 +348,7 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
     // ── Undo / Redo (JSON snapshots of ActiveFloor) ──
     public void PushUndoSnapshot()
     {
+        _userModified = true;
         var snap = JsonSerializer.Serialize(ActiveFloor, SnapshotOpts);
         _undoStack.Push(snap);
         while (_undoStack.Count > MaxUndoDepth)

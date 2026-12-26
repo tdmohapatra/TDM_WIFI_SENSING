@@ -294,7 +294,7 @@ public sealed class SensingTests
     }
 
     [Fact]
-    public void EnvironmentDigitalTwinViewModel_UndoRedo_AndHonestDefaults()
+    public async Task EnvironmentDigitalTwinViewModel_UndoRedo_AndHonestDefaults()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"ss_dt_{Guid.NewGuid():N}");
         try
@@ -310,6 +310,7 @@ public sealed class SensingTests
             var timeline = new HistoricalTimelineService(data, range);
 
             using var vm = new EnvironmentDigitalTwinViewModel(filter, env, meas, bearings, compass, memory, data, range, timeline, new EnvironmentMapService(tempDir));
+            await vm.InitializeAsync();
             int initWalls = vm.ActiveFloor.Walls.Count;
             int initObjs = vm.ActiveFloor.Objects.Count;
 
@@ -338,5 +339,29 @@ public sealed class SensingTests
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void MathAndBounds_EdgeCasesRemainNumericallyStable()
+    {
+        // Path-loss distance monotonicity & extreme RSSI values
+        var strong = new SelectableNetwork("AA:00:00:00:00:01", "Strong") { LatestRssi = -30 };
+        var weak = new SelectableNetwork("AA:00:00:00:00:02", "Weak") { LatestRssi = -90 };
+        Assert.True(double.IsFinite(strong.DistanceMeters) && strong.DistanceMeters > 0);
+        Assert.True(double.IsFinite(weak.DistanceMeters) && weak.DistanceMeters > strong.DistanceMeters);
+
+        // Deterministic bearing stays in [0, 360)
+        double b1 = SelectableNetwork.EstimateBearingFromBssid("aa:bb:cc:11:22:33");
+        double b2 = SelectableNetwork.EstimateBearingFromBssid("AA:BB:CC:11:22:33");
+        Assert.Equal(b1, b2);
+        Assert.InRange(b1, 0.0, 359.999);
+
+        // Coordinate normalization stays clamped for extreme inputs & 0° North
+        var (nxN, nyN) = BearingStoreService.MetersPolarToNormalized(0.0, 10.0, 50.0);
+        Assert.Equal(0.5, nxN, 4);
+        Assert.True(nyN > 0.5 && nyN <= 1.0);
+        var (nxExt, nyExt) = BearingStoreService.MetersPolarToNormalized(90.0, 9999.0, 50.0);
+        Assert.InRange(nxExt, 0.0, 1.0);
+        Assert.InRange(nyExt, 0.0, 1.0);
     }
 }

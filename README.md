@@ -53,7 +53,7 @@ flowchart LR
     Dashboard -- "direct SQL\n(locations/replay)" --> SQL
 ```
 
-- **Launcher** (`.NET 10` WPF): Control Center with one-click `START ALL` / `STOP ALL`, individual `Start` / `Stop` / `Restart`, live logs, **SQL Server Setup Wizard** (DPAPI-protected SQL Auth), **Python ML Setup Wizard**, **Diagnostics** (secret-redacted report), and **Requirements** summary.
+- **Launcher** (`.NET 10` WPF): Control Center with one-click `START ALL` / `STOP ALL`, individual `Start` / `Stop` / `Restart`, live logs, **SQL Server Setup Wizard** (DPAPI-protected SQL Auth), **Python ML Setup Wizard**, **Diagnostics** (secret-redacted report), **Requirements**, and **Performance & Accuracy** monitor (bounded per-process CPU/RAM benchmarks).
 - **Engine** (`.NET 10`, ManagedNativeWifi, Grpc.AspNetCore): Scan loop with duplicate/freshness tracking, persistence, gRPC server (`:5050`). Runs standalone — Python is optional.
 - **Python** (optional, gRPC `:5051`): LSTM/CNN motion scores, spatial zone inference, RF disturbance detection. Engine falls back to rule-based `MotionDetectorService` when Python is unavailable.
 - **SQL Server** (`StarSensing` DB, optional): Single source of truth, schema auto-created on first run.
@@ -87,7 +87,7 @@ scripts/                     Setup, launch, purge, and Publish-Portable.ps1 scri
 docs/                        V3.5 implementation guide & screenshots
 ```
 
-See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), and [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md).
+See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md), [`docs/PERFORMANCE_BENCHMARKS.md`](docs/PERFORMANCE_BENCHMARKS.md), and [`docs/MATH_ML_ACCURACY_AUDIT.md`](docs/MATH_ML_ACCURACY_AUDIT.md).
 
 ## Getting started
 

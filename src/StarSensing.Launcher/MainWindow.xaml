@@ -34,14 +34,14 @@
                         <TextBlock Text="CONTROL CENTER" FontSize="11" FontWeight="SemiBold"
                                    Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Bottom" Margin="8,0,0,2"/>
                     </StackPanel>
-                    <TextBlock Text="Service Orchestrator · SQL Server Setup · Python ML Setup · Diagnostics"
+                    <TextBlock Text="Service Orchestrator · Setup Wizards · Diagnostics · Performance &amp; Accuracy"
                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="18,2,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <!-- ═══ Tabbed Workspace ═══ -->
-        <TabControl Grid.Row="1">
+        <TabControl Grid.Row="1" Name="MainTabs" SelectionChanged="OnMainTabChanged">
             <!-- TAB 1: Control Center (existing 2x2 cards + Live Logs) -->
             <TabItem Header="Control Center">
                 <Grid>
@@ -141,7 +141,7 @@
                                             <TextBlock Text="Dashboard UI" FontSize="14" FontWeight="SemiBold"/>
                                         </StackPanel>
                                     </DockPanel>
-                                    <TextBlock Name="DashDetailText" Text="WPF v3.7 Live Sensing &amp; Digital Twin" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
+                                    <TextBlock Name="DashDetailText" Text="WPF v3.8 Live Sensing &amp; Digital Twin" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
                                     <TextBlock Name="DashMetaText" Text="PID: —  ·  Uptime: —" FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
                                 </StackPanel>
                             </DockPanel>
@@ -317,6 +317,60 @@
                                    Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                     </ScrollViewer>
                 </Border>
+            </TabItem>
+
+            <!-- TAB 6: Performance & Accuracy Monitor -->
+            <TabItem Name="PerfTab" Header="Performance &amp; Accuracy">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14,11" Margin="0,0,0,8">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Name="PerfStartBtn" Content="START BENCHMARK" Style="{StaticResource StartAllButton}" Padding="12,5" Click="OnPerfStart" Margin="0,0,6,0"/>
+                                <Button Name="PerfStopBtn" Content="STOP BENCHMARK" Style="{StaticResource DangerButton}" Padding="12,5" Click="OnPerfStop" IsEnabled="False" Margin="0,0,6,0"/>
+                                <Button Content="EXPORT REPORT" Click="OnPerfExport" Padding="12,5"/>
+                            </WrapPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="PER-PROCESS RESOURCE TELEMETRY (BOUNDED 240 SAMPLES · 2s POLL)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}"/>
+                                <TextBlock Name="PerfStatusText" Text="Idle — polls only while this tab is visible. UI rendering FPS (30 Hz target) ≠ Windows RF scan rate (~0.2–0.5 Hz)."
+                                           FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,10,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <ListView Grid.Row="1" Name="PerfList" Height="175" Margin="0,0,0,8">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="Process" Width="170" DisplayMemberBinding="{Binding ProcessName}"/>
+                                <GridViewColumn Header="PID" Width="80" DisplayMemberBinding="{Binding Pid}"/>
+                                <GridViewColumn Header="CPU %" Width="90" DisplayMemberBinding="{Binding CpuPctText}"/>
+                                <GridViewColumn Header="Working Set" Width="120" DisplayMemberBinding="{Binding RamMbText}"/>
+                                <GridViewColumn Header="Threads" Width="90" DisplayMemberBinding="{Binding ThreadsText}"/>
+                                <GridViewColumn Header="Handles" Width="95" DisplayMemberBinding="{Binding HandlesText}"/>
+                                <GridViewColumn Header="Status" Width="120" DisplayMemberBinding="{Binding StatusText}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+
+                    <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="ACCURACY EVALUATION LAB (GROUND-TRUTH SESSIONS)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,6"/>
+                                <TextBlock Text="Model accuracy is NOT estimated from synthetic data or unlabeled live frames. Run the offline evaluator on labeled test CSV sessions (empty_room, person_walking, person_stationary, multiple_people_moving, door_open_close, furniture_movement, wifi_interference):"
+                                           FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <TextBox IsReadOnly="True" Background="#0A101E" Foreground="#CBD5E1" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Padding="8,6"
+                                         Text="cd src\StarSensing.Python; .\venv\Scripts\python.exe evaluation.py path\to\labeled_session.csv"/>
+                                <TextBlock Text="Outputs: Precision · Recall · F1 · False alarms/hour · Detection latency (ms) · Multi-class confusion matrix.&#x0a;Note: Commodity Windows RSSI cannot guarantee 100% obstacle/human accuracy; preserve conservative RF disturbance labels."
+                                           FontSize="10" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
             </TabItem>
         </TabControl>
 

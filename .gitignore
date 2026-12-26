@@ -30,3 +30,6 @@ Desktop.ini
 *.mdf
 *.ldf
 *.db
+star_sensing_perf_*.txt
+star_sensing_diagnostics_*.txt
+src/StarSensing.Python/models/backups/

@@ -22,6 +22,7 @@ public partial class EnvironmentDigitalTwinView : UserControl
     private readonly SKBitmap _covBitmap;
     private SKImage? _covImage;
     private bool _covDirty = true;
+    private bool _sceneDirty = true;
     private bool _wasWide = true;
     private bool _disposed;
 
@@ -64,7 +65,12 @@ public partial class EnvironmentDigitalTwinView : UserControl
             SKAlphaType.Premul);
 
         _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
-        _renderTimer.Tick += (_, _) => { if (IsVisible && !_disposed) TwinCanvas.InvalidateVisual(); };
+        _renderTimer.Tick += (_, _) =>
+        {
+            if (!IsVisible || _disposed || !_sceneDirty) return;
+            _sceneDirty = false;
+            TwinCanvas.InvalidateVisual();
+        };
 
         IsVisibleChanged += (_, _) => UpdateTimer();
         DataContextChanged += OnDataContextChanged;
@@ -97,8 +103,8 @@ public partial class EnvironmentDigitalTwinView : UserControl
         else _renderTimer.Stop();
     }
 
-    private void InvalidateSafe() { if (IsVisible && !_disposed) TwinCanvas.InvalidateVisual(); }
-    private void OnCoverageDirty() { _covDirty = true; InvalidateSafe(); }
+    private void InvalidateSafe() { _sceneDirty = true; }
+    private void OnCoverageDirty() { _covDirty = true; _sceneDirty = true; }
 
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
     {

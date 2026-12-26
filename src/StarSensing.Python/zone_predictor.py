@@ -107,7 +107,8 @@ class ZonePredictor:
 
         if self._keras_model is not None:
             try:
-                out = self._keras_model.predict(flat_in, verbose=0)[0]
+                # Direct forward call avoids per-batch tf.data/callback overhead of model.predict().
+                out = self._keras_model(flat_in, training=False).numpy()[0]
                 zones = self._decode(np.asarray(out, dtype=np.float32), supporting_ap_count, calibrated_fraction)
                 if zones:
                     return zones

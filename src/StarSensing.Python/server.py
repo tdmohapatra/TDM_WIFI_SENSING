@@ -120,7 +120,7 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
 
             rule_conf, events = self.motion_detector.detect_motion(processed)
             lstm_conf = self.lstm.predict(processed)
-            cnn_conf, _ = self.cnn.analyze(processed, router_positions)
+            cnn_conf, cnn_grid = self.cnn.analyze(processed, router_positions)
             # Preserved ensemble formula: never trust a single model in isolation.
             motion_conf = self.motion_detector.smooth_ensemble_confidence(
                 max(rule_conf, lstm_conf * 0.85, cnn_conf * 0.75)
@@ -130,7 +130,7 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
                 processed, router_positions, calibrated_bssids
             )
             spatial_state = self.spatial.infer_spatial(
-                processed, router_positions, calibrated_bssids
+                processed, router_positions, calibrated_bssids, precomputed_grid=cnn_grid
             )
             stab = stability_index(processed)
             freq_any = any(bool(p.get("frequency_available", False)) for p in processed)

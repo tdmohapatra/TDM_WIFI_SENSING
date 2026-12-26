@@ -10,11 +10,17 @@
 from __future__ import annotations
 
 import collections
+import functools
 import logging
 import time
 import numpy as np
 from scipy.fft import fft, fftfreq
 from scipy.signal import butter, filtfilt
+
+
+@functools.lru_cache(maxsize=64)
+def _cached_butter(wn_rounded: float):
+    return butter(2, wn_rounded, btype="low", analog=False)
 
 
 def _proto_timestamp_sec(ts_msg) -> float:
@@ -97,7 +103,7 @@ class SignalProcessor:
         if wn <= 0.01 or wn >= 0.99:
             return mean_val
         try:
-            b, a = butter(2, wn, btype="low", analog=False)
+            b, a = _cached_butter(round(wn, 3))
             padlen = 3 * max(len(a), len(b))
             if len(arr) > padlen:
                 return float(filtfilt(b, a, arr)[-1])
@@ -170,6 +176,8 @@ class SignalProcessor:
 
             times = np.array([p[0] for p in hist], dtype=np.float64)
             arr = np.array([p[1] for p in hist], dtype=np.float64)
+            if not (np.all(np.isfinite(times)) and np.all(np.isfinite(arr))):
+                continue
 
             eff_rate, dt_cv, has_spacing = self._effective_rate(times)
             if has_spacing and eff_rate > 0 and not is_dup:

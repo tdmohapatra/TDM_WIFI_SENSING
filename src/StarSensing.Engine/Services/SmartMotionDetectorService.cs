@@ -27,9 +27,21 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
     private DateTimeOffset _lastProcessAt = DateTimeOffset.MinValue;
     private readonly List<MotionEvent> _recentEvents = new();
     private double _motionConfidence;
+    private long _duplicateBatchesSkipped;
+    private long _pythonTimeouts;
+    private long _totalProcessedBatches;
+    private double _lastPythonRpcMs;
+    private double _lastProcessMs;
+    private double _lastSqlWriteMs;
 
     public double CurrentMotionConfidence => _motionConfidence;
     public IReadOnlyList<MotionEvent> RecentEvents => _recentEvents;
+    public long DuplicateBatchesSkipped => Interlocked.Read(ref _duplicateBatchesSkipped);
+    public long PythonTimeouts => Interlocked.Read(ref _pythonTimeouts);
+    public long TotalProcessedBatches => Interlocked.Read(ref _totalProcessedBatches);
+    public double LastPythonRpcMs => _lastPythonRpcMs;
+    public double LastProcessMs => _lastProcessMs;
+    public double LastSqlWriteMs => _lastSqlWriteMs;
 
     public SmartMotionDetectorService(
         ILogger<SmartMotionDetectorService> logger,
@@ -63,6 +75,7 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
         // Skip duplicate-only cached enumerations — never run ML/SQL on stale repeats.
         if (batch.FreshCount == 0)
         {
+            Interlocked.Increment(ref _duplicateBatchesSkipped);
             var prev = _cache.Latest;
             if (prev.Signals.Count > 0)
             {
@@ -79,23 +92,36 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
         }
 
         await _processLock.WaitAsync(ct);
+        var procSw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             EnvironmentState state;
             ProcessingResult? pythonResult = null;
 
-            if (TryEnsurePythonClient())
+            if (await TryEnsurePythonClientAsync(ct))
             {
                 try
                 {
                     var msg = ToMeasurementBatch(batch);
-                    pythonResult = await _python!.ProcessBatchAsync(msg, cancellationToken: ct);
+                    var rpcSw = System.Diagnostics.Stopwatch.StartNew();
+                    pythonResult = await _python!.ProcessBatchAsync(
+                        msg,
+                        deadline: DateTime.UtcNow.AddSeconds(3),
+                        cancellationToken: ct);
+                    _lastPythonRpcMs = rpcSw.Elapsed.TotalMilliseconds;
                     state = MapFromPython(pythonResult, batch);
                     if (!_pythonAvailable)
                     {
                         _logger.LogInformation("Connected to Python signal processor at {Address}", _pythonAddress);
                     }
                     _pythonAvailable = true;
+                }
+                catch (Grpc.Core.RpcException ex) when (ex.StatusCode == Grpc.Core.StatusCode.DeadlineExceeded)
+                {
+                    Interlocked.Increment(ref _pythonTimeouts);
+                    _pythonAvailable = false;
+                    _logger.LogWarning("Python ProcessBatch timed out (>3s) — using local fallback.");
+                    state = await _fallback.AnalyzeAsync(batch, ct);
                 }
                 catch (Exception ex)
                 {
@@ -113,8 +139,19 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
             MergeEvents(state);
             _cache.Put(batch.BatchId, state);
             _lastProcessAt = DateTimeOffset.UtcNow;
+            _lastProcessMs = procSw.Elapsed.TotalMilliseconds;
 
+            var sqlSw = System.Diagnostics.Stopwatch.StartNew();
             await PersistAsync(batch, state, pythonResult != null, ct);
+            _lastSqlWriteMs = sqlSw.Elapsed.TotalMilliseconds;
+
+            long count = Interlocked.Increment(ref _totalProcessedBatches);
+            if (count % 60 == 0)
+            {
+                _logger.LogInformation(
+                    "Perf: processed={Count}, dupSkipped={Dup}, pyRpc={PyMs:F1}ms, proc={ProcMs:F1}ms, sql={SqlMs:F1}ms, timeouts={Timeouts}",
+                    count, DuplicateBatchesSkipped, _lastPythonRpcMs, _lastProcessMs, _lastSqlWriteMs, PythonTimeouts);
+            }
             return state;
         }
         finally
@@ -132,7 +169,7 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
         _logger.LogInformation("Smart processor baseline reset.");
     }
 
-    private bool TryEnsurePythonClient()
+    private async Task<bool> TryEnsurePythonClientAsync(CancellationToken ct)
     {
         if (_pythonAvailable && _python != null)
             return true;
@@ -143,7 +180,7 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
 
         _lastPythonAttempt = DateTimeOffset.UtcNow;
 
-        if (!IsPythonPortReachable())
+        if (!await IsPythonPortReachableAsync(ct))
         {
             _logger.LogDebug("Python service not listening at {Address}", _pythonAddress);
             return false;
@@ -175,16 +212,16 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
         }
     }
 
-    private bool IsPythonPortReachable()
+    private async Task<bool> IsPythonPortReachableAsync(CancellationToken ct)
     {
         try
         {
             var uri = new Uri(_pythonAddress);
             var port = uri.Port > 0 ? uri.Port : 5051;
             using var tcp = new System.Net.Sockets.TcpClient();
-            var connect = tcp.ConnectAsync(uri.Host, port);
-            if (!connect.Wait(TimeSpan.FromSeconds(2)))
-                return false;
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(350);
+            await tcp.ConnectAsync(uri.Host, port, timeoutCts.Token);
             return tcp.Connected;
         }
         catch

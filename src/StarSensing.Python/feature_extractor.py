@@ -6,17 +6,18 @@ import numpy as np
 
 
 def shannon_entropy(values: np.ndarray, bins: int = 8) -> float:
-    """Shannon entropy of RSSI samples (higher = less stable)."""
-    if len(values) < 2:
+    """Shannon entropy of finite RSSI samples (higher = less stable)."""
+    vals = values[np.isfinite(values)]
+    if len(vals) < 2:
         return 0.0
-    lo, hi = float(np.min(values)), float(np.max(values))
+    lo, hi = float(np.min(vals)), float(np.max(vals))
     if hi - lo < 1e-6:
         return 0.0
-    hist, _ = np.histogram(values, bins=bins, range=(lo, hi + 1e-6), density=True)
-    hist = hist[hist > 0]
-    if len(hist) == 0:
+    counts, _ = np.histogram(vals, bins=bins, range=(lo, hi + 1e-6), density=False)
+    counts = counts[counts > 0]
+    if len(counts) == 0:
         return 0.0
-    probs = hist / np.sum(hist)
+    probs = counts / np.sum(counts)
     return float(-np.sum(probs * np.log2(probs + 1e-12)))
 
 
@@ -72,12 +73,18 @@ def compute_cross_correlations(processed_signals: list[dict]) -> tuple[dict[str,
             else:
                 min_len = min(len(v1), len(v2))
                 a, b = v1[-min_len:], v2[-min_len:]
-            if len(a) < 3 or np.std(a) <= 1e-6 or np.std(b) <= 1e-6:
+            if len(a) < 3:
                 continue
-            with np.errstate(invalid="ignore", divide="ignore"):
-                r = float(np.corrcoef(a, b)[0, 1])
-            if np.isnan(r):
+            da = a - np.mean(a)
+            db = b - np.mean(b)
+            denom = float(np.sqrt(np.dot(da, da) * np.dot(db, db)))
+            if denom <= 1e-12:
+                continue
+            r = float(np.dot(da, db) / denom)
+            if not np.isfinite(r):
                 r = 0.0
+            else:
+                r = max(-1.0, min(1.0, r))
             per_router_vals[b1].append(r)
             per_router_vals[b2].append(r)
             pair_vals.append(r)

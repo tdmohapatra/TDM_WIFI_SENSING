@@ -20,6 +20,7 @@ class SpatialInferencer:
         processed_signals: list[dict],
         positions: dict[str, tuple[float, float]] | None = None,
         calibrated_bssids: set[str] | None = None,
+        precomputed_grid=None,
     ) -> dict:
         if not processed_signals:
             return {
@@ -28,7 +29,12 @@ class SpatialInferencer:
                 "location_status": "LOCATION UNCERTAIN",
             }
 
-        zones = self._zone_model.predict(processed_signals, positions, calibrated_bssids)
+        if precomputed_grid is not None and self._zone_model.is_trained:
+            cal = {b.upper() for b in (calibrated_bssids or set())}
+            cal_frac = sum(1 for s in processed_signals if s["bssid"].upper() in cal) / len(processed_signals)
+            zones = self._zone_model.predict_from_grid(precomputed_grid, len(processed_signals), cal_frac)
+        else:
+            zones = self._zone_model.predict(processed_signals, positions, calibrated_bssids)
         if not zones:
             zones = self._clusterer.infer_zones(processed_signals, positions, calibrated_bssids)
         elif len(zones) < 2 and len(processed_signals) >= 4:

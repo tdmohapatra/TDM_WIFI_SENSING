@@ -322,19 +322,49 @@ public class SqlServerStoreService : ISignalStore, IDisposable
             var apTs = apCmd.Parameters.Add("@ap_ts", System.Data.SqlDbType.BigInt);
 
             int storedCount = 0;
-            foreach (var m in batch.Measurements)
+            var fresh = batch.Measurements.Where(m => !m.IsDuplicate).ToList();
+            if (fresh.Count == 0)
             {
-                // Skip duplicate cached reads so raw history stays accurate and compact.
-                if (m.IsDuplicate) continue;
+                await transaction.CommitAsync(ct);
+                return;
+            }
 
-                pBssid.Value = m.Bssid;
-                pSsid.Value = m.Ssid;
-                pRssi.Value = m.RssiDbm;
-                pQuality.Value = m.SignalQuality;
-                pChannel.Value = m.Channel;
-                pFreq.Value = m.FrequencyKHz;
-                pTs.Value = m.TimestampMs;
-                await measurementCmd.ExecuteNonQueryAsync(ct);
+            if (fresh.Count >= 4)
+            {
+                using var dt = new System.Data.DataTable();
+                dt.Columns.Add("Bssid", typeof(string));
+                dt.Columns.Add("Ssid", typeof(string));
+                dt.Columns.Add("RssiDbm", typeof(int));
+                dt.Columns.Add("SignalQuality", typeof(int));
+                dt.Columns.Add("Channel", typeof(int));
+                dt.Columns.Add("FrequencyKHz", typeof(int));
+                dt.Columns.Add("TimestampMs", typeof(long));
+                foreach (var m in fresh)
+                    dt.Rows.Add(m.Bssid, m.Ssid, m.RssiDbm, m.SignalQuality, m.Channel, m.FrequencyKHz, m.TimestampMs);
+
+                using var bulk = new SqlBulkCopy(_connection, SqlBulkCopyOptions.Default, transaction)
+                {
+                    DestinationTableName = "dbo.Measurements",
+                    BatchSize = fresh.Count
+                };
+                foreach (System.Data.DataColumn col in dt.Columns)
+                    bulk.ColumnMappings.Add(col.ColumnName, col.ColumnName);
+                await bulk.WriteToServerAsync(dt, ct);
+            }
+
+            foreach (var m in fresh)
+            {
+                if (fresh.Count < 4)
+                {
+                    pBssid.Value = m.Bssid;
+                    pSsid.Value = m.Ssid;
+                    pRssi.Value = m.RssiDbm;
+                    pQuality.Value = m.SignalQuality;
+                    pChannel.Value = m.Channel;
+                    pFreq.Value = m.FrequencyKHz;
+                    pTs.Value = m.TimestampMs;
+                    await measurementCmd.ExecuteNonQueryAsync(ct);
+                }
 
                 apBssid.Value = m.Bssid;
                 apSsid.Value = m.Ssid;
@@ -625,6 +655,54 @@ public class SqlServerStoreService : ISignalStore, IDisposable
         await _lock.WaitAsync(ct);
         try
         {
+            if (features.Count >= 4)
+            {
+                using var dt = new System.Data.DataTable();
+                dt.Columns.Add("BatchId", typeof(string));
+                dt.Columns.Add("Bssid", typeof(string));
+                dt.Columns.Add("Ssid", typeof(string));
+                dt.Columns.Add("TimestampMs", typeof(long));
+                dt.Columns.Add("RawRssi", typeof(int));
+                dt.Columns.Add("SmoothedRssi", typeof(double));
+                dt.Columns.Add("Variance", typeof(double));
+                dt.Columns.Add("StdDev", typeof(double));
+                dt.Columns.Add("ChangeRate", typeof(double));
+                dt.Columns.Add("Entropy", typeof(double));
+                dt.Columns.Add("CrossCorrelation", typeof(double));
+                dt.Columns.Add("DominantFrequency", typeof(double));
+                dt.Columns.Add("SpectralEnergy", typeof(double));
+                dt.Columns.Add("ZScore", typeof(double));
+                dt.Columns.Add("IsAnomaly", typeof(bool));
+                dt.Columns.Add("MotionConfidence", typeof(double));
+                dt.Columns.Add("IsFresh", typeof(bool));
+                dt.Columns.Add("EffectiveSampleRateHz", typeof(double));
+                dt.Columns.Add("FrequencyAvailable", typeof(bool));
+                dt.Columns.Add("BaselineRssi", typeof(double));
+                dt.Columns.Add("DisturbanceLabel", typeof(string));
+                dt.Columns.Add("AttenuationScore", typeof(double));
+
+                foreach (var f in features)
+                {
+                    dt.Rows.Add(
+                        f.BatchId, f.Bssid, f.Ssid, f.TimestampMs, f.RawRssi, f.SmoothedRssi,
+                        f.Variance, f.StdDev, f.ChangeRate, f.Entropy, f.CrossCorrelation,
+                        f.DominantFrequency, f.SpectralEnergy, f.ZScore, f.IsAnomaly, f.MotionConfidence,
+                        f.IsFresh, f.EffectiveSampleRateHz, f.FrequencyAvailable, f.BaselineRssi,
+                        string.IsNullOrEmpty(f.DisturbanceLabel) ? "STABLE" : f.DisturbanceLabel,
+                        f.AttenuationScore);
+                }
+
+                using var bulk = new SqlBulkCopy(_connection)
+                {
+                    DestinationTableName = "dbo.WiFi_Features",
+                    BatchSize = features.Count
+                };
+                foreach (System.Data.DataColumn col in dt.Columns)
+                    bulk.ColumnMappings.Add(col.ColumnName, col.ColumnName);
+                await bulk.WriteToServerAsync(dt, ct);
+                return;
+            }
+
             await using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
                 INSERT INTO dbo.WiFi_Features

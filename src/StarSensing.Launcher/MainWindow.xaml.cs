@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace StarSensing.Launcher;
@@ -16,6 +17,8 @@ public partial class MainWindow : Window
     private readonly SqlSetupService _sqlService = new();
     private readonly PythonSetupService _pythonService;
     private readonly DiagnosticsService _diagService;
+    private readonly PerformanceMonitorService _perfMonitor = new();
+    private readonly DispatcherTimer _perfTimer;
     private IReadOnlyList<DiagnosticItem> _lastDiag = Array.Empty<DiagnosticItem>();
     private CancellationTokenSource? _pyTaskCts;
     private string _logFilter = "All";
@@ -37,9 +40,12 @@ public partial class MainWindow : Window
         _pythonService = new PythonSetupService(_paths);
         _diagService = new DiagnosticsService(_paths, _sqlService, _pythonService);
 
-        ModeText.Text = $"{_paths.ModeLabel}  ·  v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "3.7.0"}";
+        ModeText.Text = $"{_paths.ModeLabel}  ·  v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "3.8.0"}";
         if (_paths.PythonExe == null)
             IncludePythonCheck.IsChecked = false;
+
+        _perfTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _perfTimer.Tick += (_, _) => SamplePerf();
 
         SqlServerBox.Text = _paths.EnvVars.GetValueOrDefault("SQL_SERVER", "localhost");
         SqlDbBox.Text = _paths.EnvVars.GetValueOrDefault("SQL_DATABASE", "StarSensing");
@@ -364,6 +370,58 @@ public partial class MainWindow : Window
             File.WriteAllText(dlg.FileName, DiagnosticsService.FormatRedactedReport(_lastDiag));
     }
 
+    // ── Performance & Accuracy Tab ──
+    private void OnMainTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_perfTimer == null || !ReferenceEquals(sender, MainTabs)) return;
+        if (PerfTab?.IsSelected == true)
+        {
+            SamplePerf();
+            _perfTimer.Start();
+        }
+        else
+        {
+            _perfTimer.Stop();
+        }
+    }
+
+    private void SamplePerf()
+    {
+        PerfList.ItemsSource = _perfMonitor.SampleAll();
+        PerfStatusText.Text = _perfMonitor.IsBenchmarking
+            ? $"Recording benchmark — {_perfMonitor.SampleCount}/240 samples captured (started {_perfMonitor.BenchmarkStartedAt?.LocalDateTime:HH:mm:ss}). UI FPS ≠ RF scan Hz."
+            : $"Live snapshot ({_perfMonitor.SampleCount} benchmark samples stored) — polls only while this tab is visible. UI FPS ≠ RF scan Hz.";
+    }
+
+    private void OnPerfStart(object sender, RoutedEventArgs e)
+    {
+        _perfMonitor.StartBenchmark();
+        PerfStartBtn.IsEnabled = false;
+        PerfStopBtn.IsEnabled = true;
+        SamplePerf();
+        _perfTimer.Start();
+    }
+
+    private void OnPerfStop(object sender, RoutedEventArgs e)
+    {
+        _perfMonitor.StopBenchmark();
+        PerfStartBtn.IsEnabled = true;
+        PerfStopBtn.IsEnabled = false;
+        SamplePerf();
+    }
+
+    private void OnPerfExport(object sender, RoutedEventArgs e)
+    {
+        var report = DiagnosticsService.Redact(_perfMonitor.BuildReport());
+        var dlg = new SaveFileDialog
+        {
+            Filter = "Text Report (*.txt)|*.txt",
+            FileName = $"star_sensing_perf_{DateTime.Now:yyyyMMdd_HHmm}.txt"
+        };
+        if (dlg.ShowDialog() == true)
+            File.WriteAllText(dlg.FileName, report);
+    }
+
     // ── Logs & Shutdown ──
     private void OnFilterChanged(object sender, RoutedEventArgs e)
     {
@@ -398,6 +456,7 @@ public partial class MainWindow : Window
 
     private async void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        _perfTimer.Stop();
         _pyTaskCts?.Cancel();
         if (!_manager.HasAnyRunningService()) { _manager.Dispose(); return; }
 

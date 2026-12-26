@@ -2,7 +2,7 @@
 
 > **For AI agents and developers:** Read this file **first** before searching the codebase for any STAR_SENSING task. It maps features → files, data flows, and common change locations.
 
-Last updated: 2026-12-26 (v3.7.0 — .NET 10 + Live Sensing + Environment Digital Twin + Setup Wizard Launcher)
+Last updated: 2026-12-26 (v3.8.0 — .NET 10 + Live Sensing + Digital Twin + Setup Wizard + Performance & Accuracy Optimization)
 
 ---
 
@@ -37,7 +37,7 @@ STAR_SENSING/
 | `StarSensing.Core` | `net10.0` | Proto source of truth, C# models, interfaces |
 | `StarSensing.Engine` | `net10.0` | Background scan loop, freshness tracking, persistence, gRPC `:5050` |
 | `StarSensing.Dashboard` | `net10.0-windows10.0.19041.0` | WPF client (Obsidian Command Center, Live Sensing + 7 tabs), direct SQL for locations/replay |
-| `StarSensing.Launcher` | `net10.0-windows10.0.19041.0` | WPF Control Center UI (Start/Stop All, SQL Server Setup, Python ML Setup, Diagnostics, DPAPI secrets) |
+| `StarSensing.Launcher` | `net10.0-windows10.0.19041.0` | WPF Control Center UI (Start/Stop All, SQL Server Setup, Python ML Setup, Diagnostics, Requirements, Performance & Accuracy monitor, DPAPI secrets) |
 | `StarSensing.Python` | Python 3.10+ venv | gRPC ML server `:5051`, model training |
 | `tests/StarSensing.Tests` | `net10.0-windows10.0.19041.0` | xUnit automated tests |
 
@@ -511,4 +511,7 @@ cd src/StarSensing.Python
 - `docs/LIVE_SENSING_V35_IMPLEMENTATION.md` — V3.5 Unified Live Sensing Command Center architecture, rendering lifecycle, performance, tests & limitations.
 - `docs/ENVIRONMENT_DIGITAL_TWIN.md` — v3.7.0 Environment Digital Twin models, atomic storage, 2D/3D editor & overlays.
 - `docs/CONTROL_CENTER_SETUP_WIZARD.md` — v3.7.0 SQL Server Setup Wizard, Python ML Setup, DPAPI security & Diagnostics.
+- `docs/PERFORMANCE_ACCURACY_AUDIT.md` — v3.8.0 verified bottlenecks, fixes & remaining gaps.
+- `docs/PERFORMANCE_BENCHMARKS.md` — v3.8.0 measured Python before/after benchmarks, test results & `NOT VERIFIED` matrix.
+- `docs/MATH_ML_ACCURACY_AUDIT.md` — v3.8.0 formula verification, edge-case guards, `evaluation.py` protocol & RF limits.
 - `TDM_REFERENCE/ARCHITECTURE.md` — early architecture notes; **prefer this file** for current SQL Server layout and file map.
