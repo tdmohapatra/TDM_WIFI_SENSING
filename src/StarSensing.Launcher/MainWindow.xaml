@@ -261,7 +261,7 @@
                             </WrapPanel>
                             <TextBlock Name="PyEnvSummaryText" Text="Click 'Check Python' to inspect installation, venv, dependencies, and port 5051."
                                        FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                            <TextBlock Text="Note: Training on synthetic/heuristic labels does not establish real-world accuracy. Existing .keras models are backed up before replacement."
+                            <TextBlock Text="Default '--mode real' trains strictly from completed dbo.Labeled_Sessions (no synthetic or self-distilled labels). Existing .keras models are backed up and only overwritten when holdout F1 beats/matches the rule baseline."
                                        FontSize="9.5" Foreground="{StaticResource WarningAmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
@@ -343,7 +343,7 @@
                         </DockPanel>
                     </Border>
 
-                    <ListView Grid.Row="1" Name="PerfList" Height="175" Margin="0,0,0,8">
+                    <ListView Grid.Row="1" Name="PerfList" Height="138" Margin="0,0,0,8">
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Process" Width="170" DisplayMemberBinding="{Binding ProcessName}"/>
@@ -357,18 +357,52 @@
                         </ListView.View>
                     </ListView>
 
-                    <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,12">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <TextBlock Text="ACCURACY EVALUATION LAB (GROUND-TRUTH SESSIONS)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,6"/>
-                                <TextBlock Text="Model accuracy is NOT estimated from synthetic data or unlabeled live frames. Run the offline evaluator on labeled test CSV sessions (empty_room, person_walking, person_stationary, multiple_people_moving, door_open_close, furniture_movement, wifi_interference):"
-                                           FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                <TextBox IsReadOnly="True" Background="#0A101E" Foreground="#CBD5E1" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Padding="8,6"
-                                         Text="cd src\StarSensing.Python; .\venv\Scripts\python.exe evaluation.py path\to\labeled_session.csv"/>
-                                <TextBlock Text="Outputs: Precision · Recall · F1 · False alarms/hour · Detection latency (ms) · Multi-class confusion matrix.&#x0a;Note: Commodity Windows RSSI cannot guarantee 100% obstacle/human accuracy; preserve conservative RF disturbance labels."
-                                           FontSize="10" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                            </StackPanel>
-                        </ScrollViewer>
+                    <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <TextBlock DockPanel.Dock="Right" Name="SessionRecStatusText" Text="Idle" FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="GROUND-TRUTH SESSION RECORDER (dbo.Labeled_Sessions → train_models.py --mode real)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}"/>
+                            </DockPanel>
+
+                            <DockPanel Grid.Row="1" Margin="0,0,0,6">
+                                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Name="RecStartBtn" Content="● START SESSION" Style="{StaticResource StartAllButton}" Padding="10,4" Click="OnRecStart" Margin="6,0,4,0"/>
+                                    <Button Name="RecStopBtn" Content="■ STOP &amp; SAVE" Style="{StaticResource DangerButton}" Padding="10,4" Click="OnRecStop" IsEnabled="False" Margin="0,0,4,0"/>
+                                    <Button Content="Delete" Click="OnRecDelete" Padding="8,4" Margin="0,0,4,0"/>
+                                    <Button Content="Refresh" Click="OnRecRefresh" Padding="8,4"/>
+                                </WrapPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="210"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox Grid.Column="0" Name="RecLabelCombo" Margin="0,0,8,0"/>
+                                    <TextBox Grid.Column="1" Name="RecNotesBox" ToolTip="Optional notes (e.g., room name, distance, door position)"/>
+                                </Grid>
+                            </DockPanel>
+
+                            <ListView Grid.Row="2" Name="SessionsList" MinHeight="85" Margin="0,0,0,6">
+                                <ListView.View>
+                                    <GridView>
+                                        <GridViewColumn Header="Ground-Truth Label" Width="190" DisplayMemberBinding="{Binding Label}"/>
+                                        <GridViewColumn Header="Started" Width="125" DisplayMemberBinding="{Binding StartedText}"/>
+                                        <GridViewColumn Header="Ended" Width="95" DisplayMemberBinding="{Binding EndedText}"/>
+                                        <GridViewColumn Header="Duration" Width="80" DisplayMemberBinding="{Binding DurationText}"/>
+                                        <GridViewColumn Header="Notes" Width="460" DisplayMemberBinding="{Binding Notes}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+
+                            <TextBlock Grid.Row="3" Name="SessionSummaryText" FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="Click Refresh to load completed sessions. Record at least 1 motion + 1 non-motion session (2+ each for holdout P/R/F1 vs. rule baseline), then train in Python ML Setup."/>
+                        </Grid>
                     </Border>
                 </Grid>
             </TabItem>

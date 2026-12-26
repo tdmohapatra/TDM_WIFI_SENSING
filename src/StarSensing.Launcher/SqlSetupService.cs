@@ -29,7 +29,7 @@ public sealed class SqlSetupService
     public static readonly string[] RequiredTables =
     [
         "Measurements", "AccessPoints", "WiFi_Features", "Motion_Events", "Zone_State",
-        "Environment_Batches", "Rf_Disturbances", "Locations", "LocationSignals",
+        "Environment_Batches", "Rf_Disturbances", "Labeled_Sessions", "Locations", "LocationSignals",
         "RouterBearings", "MapSettings"
     ];
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.8.1] - 2026-12-26
+
+### Changed
+- **Real Ground-Truth Model Training (`src/StarSensing.Python/train_models.py`):**
+  - Switched default `--mode real` to train **strictly from human-labeled sessions** in existing `dbo.Labeled_Sessions` joined to `dbo.WiFi_Features` — refuses to silently fall back to heuristic `WiFi_Features.MotionConfidence` self-labels or synthetic data (exits `2` with actionable guidance when missing).
+  - Splits train/test **by whole session** (stratified, zero leakage) and never slides LSTM windows across session boundaries.
+  - Uses `binary_crossentropy` with balanced `class_weight` and `EarlyStopping(restore_best_weights=True)`.
+  - Runs holdout evaluation (`Rule` vs. `LSTM` vs. `CNN` vs. `Ensemble`) via `evaluation.py` and **only promotes** candidate models from `models/candidates/` to `models/*.keras` when holdout F1 ≥ rule baseline (or `--force`). Writes `models/last_training_report.json`.
+  - Skips `zone_model.keras` self-distillation by default (since `dbo.Labeled_Sessions` has room activity labels, not XY coordinates). Legacy modes require explicit `--mode heuristic-legacy`, `--mode synthetic-demo`, or `--train-zone-self`.
+- **Control Center (`src/StarSensing.Launcher/`):**
+  - Added [LabeledSessionService.cs](src/StarSensing.Launcher/LabeledSessionService.cs) and a **Ground-Truth Session Recorder** in the `Performance & Accuracy` tab (`START SESSION`, `STOP & SAVE`, `Delete`, `Refresh`, per-label coverage summary writing to existing `dbo.Labeled_Sessions`).
+  - Updated `PythonSetupService.TrainModelsAsync` to invoke `--mode real`, pass SQL connection string via `STAR_SENSING_CS` process env (never CLI args), and added `Labeled_Sessions` to `SqlSetupService.RequiredTables`.
+  - Fixed latent `VerifyModelsAsync` bug (`s.zone_predictor.health_status()` → `s.health_status()`).
+
+### Added
+- `RealTrainingTests` (4 unit tests) in `src/StarSensing.Python/tests/test_sensing.py` covering `LABEL_TO_TARGET`, zero-leakage whole-session splits, intra-session LSTM padding, class weights, and empty-session refusal.
+
 ## [3.8.0] - 2026-12-26
 
 ### Changed & Optimized

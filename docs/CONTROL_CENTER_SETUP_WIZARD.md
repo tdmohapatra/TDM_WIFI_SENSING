@@ -40,3 +40,14 @@ No second launcher was created — the existing v3.6 Control Center was expanded
 - **Verified:** Compiled with `0 errors` (`StarSensing.Launcher.dll` v`3.7.0.0`); live screenshot check confirmed all 5 tabs render cleanly, `MSSQLSERVER (Running) → localhost` displays cleanly after `ToString()` fix, and `Detected 2 local SQL Server instance(s)` (`MSSQLSERVER` + `MSSQL$MSSQCDEV2022`) works live.
 - **Not tested interactively end-to-end:** SQL Auth login flow with a live SQL login, `Create Venv` / `Install Dependencies` / `Train Models` full runs on a clean machine without Python/packages, and missing-SQL-Server install flow.
 - **Screenshots:** `docs/ui_v37_screenshots/launcher_control_v37.png`, `launcher_sql_setup_v37.png`, `launcher_python_setup_v37.png`, `launcher_diagnostics_v37.png`.
+
+---
+
+## 5. v3.8.0 / v3.8.1 Updates
+
+- **6th Tab — Performance & Accuracy** (`PerformanceMonitorService.cs`, `LabeledSessionService.cs`):
+  - Bounded `240`-sample per-process CPU%, Working Set RAM, threads, and handles monitor (`2 s` poll only while tab is visible; `START`/`STOP BENCHMARK`, secret-redacted `EXPORT REPORT`). Selects the largest working-set instance so Python venv redirector shims (`~4 MB`) never mask the TensorFlow worker (`~386 MB`).
+  - **Ground-Truth Session Recorder** writing directly to existing `dbo.Labeled_Sessions` (`empty_room`, `person_walking`, `person_stationary`, `multiple_people_moving`, `door_open_close`, `furniture_movement`, `wifi_interference`).
+- **Real Ground-Truth Training Integration (`PythonSetupService.cs`):**
+  - `Train Models...` now invokes `train_models.py --mode real`, passes SQL connection settings via the `STAR_SENSING_CS` process environment variable (never CLI args), splits train/test by whole session, and only promotes candidate models that match/beat the rule baseline on holdout F1.
+  - Added `Labeled_Sessions` to `SqlSetupService.RequiredTables` and fixed `VerifyModelsAsync` (`s.health_status()`).

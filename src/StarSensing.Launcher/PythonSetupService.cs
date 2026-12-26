@@ -110,12 +110,12 @@ public sealed class PythonSetupService
         string code = "import sys; sys.path.insert(0,'.'); from lstm_predictor import LstmMotionPredictor; " +
                       "from cnn_heatmap import CnnHeatmapAnalyzer; from spatial_inference import SpatialInferencer; " +
                       "l=LstmMotionPredictor('models'); c=CnnHeatmapAnalyzer('models'); s=SpatialInferencer('models'); " +
-                      "print(f'LSTM={l.health_status()} | CNN={c.health_status()} | ZONE={s.zone_predictor.health_status()}')";
+                      "print(f'LSTM={l.health_status()} | CNN={c.health_status()} | ZONE={s.health_status()}')";
         string output = await RunQuickAsync(VenvPython, $"-c \"{code}\"", PythonDir);
         return string.IsNullOrWhiteSpace(output) ? "Verification produced no output (check logs)." : output.Trim();
     }
 
-    public async Task<int> TrainModelsAsync(int epochs, Action<string> onOutput, CancellationToken ct)
+    public async Task<int> TrainModelsAsync(int epochs, Action<string> onOutput, CancellationToken ct, string? sqlConnectionString = null)
     {
         if (!File.Exists(VenvPython))
         {
@@ -123,7 +123,14 @@ public sealed class PythonSetupService
             return -1;
         }
         BackupExistingModels(onOutput);
-        return await RunStreamingAsync(VenvPython, $"train_models.py --epochs {epochs} --models-dir \"{ModelsDir}\"", PythonDir, onOutput, ct);
+        Dictionary<string, string>? env = string.IsNullOrWhiteSpace(sqlConnectionString)
+            ? null
+            : new Dictionary<string, string> { ["STAR_SENSING_CS"] = sqlConnectionString };
+        int code = await RunStreamingAsync(VenvPython, $"train_models.py --mode real --epochs {epochs} --models-dir \"{ModelsDir}\"", PythonDir, onOutput, ct, env);
+        string reportPath = Path.Combine(ModelsDir, "last_training_report.json");
+        if (code == 0 && File.Exists(reportPath))
+            onOutput($"Training evaluation report saved → {reportPath}");
+        return code;
     }
 
     private void BackupExistingModels(Action<string> onOutput)
@@ -181,7 +188,9 @@ public sealed class PythonSetupService
         catch { return ""; }
     }
 
-    private static async Task<int> RunStreamingAsync(string exe, string args, string workDir, Action<string> onOutput, CancellationToken ct)
+    private static async Task<int> RunStreamingAsync(
+        string exe, string args, string workDir, Action<string> onOutput, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? extraEnv = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -193,6 +202,11 @@ public sealed class PythonSetupService
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
+        if (extraEnv != null)
+        {
+            foreach (var kv in extraEnv)
+                psi.Environment[kv.Key] = kv.Value;
+        }
         using var p = new Process { StartInfo = psi };
         p.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) onOutput(e.Data); };
         p.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) onOutput(e.Data); };

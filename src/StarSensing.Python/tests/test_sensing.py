@@ -251,5 +251,65 @@ class NumericalStabilityTests(unittest.TestCase):
         self.assertAlmostEqual(avg, 1.0, places=4)
 
 
+class RealTrainingTests(unittest.TestCase):
+    def test_label_mapping_covers_all_valid_labels(self):
+        from evaluation import VALID_LABELS, MOTION_POSITIVE_LABELS
+        from train_models import LABEL_TO_TARGET
+
+        self.assertEqual(set(LABEL_TO_TARGET.keys()), set(VALID_LABELS))
+        for lbl, tgt in LABEL_TO_TARGET.items():
+            self.assertEqual(tgt, 1.0 if lbl in MOTION_POSITIVE_LABELS else 0.0)
+
+    def test_stratified_session_split_has_zero_leakage(self):
+        from train_models import split_sessions_stratified
+
+        sessions = [
+            {"session_id": f"pos_{i}", "target": 1.0} for i in range(4)
+        ] + [
+            {"session_id": f"neg_{i}", "target": 0.0} for i in range(4)
+        ]
+        train_ids, test_ids = split_sessions_stratified(sessions, test_ratio=0.25, seed=42)
+        self.assertEqual(set(train_ids) & set(test_ids), set())
+        self.assertEqual(set(train_ids) | set(test_ids), {s["session_id"] for s in sessions})
+        self.assertGreaterEqual(len(test_ids), 2)
+        self.assertTrue(any(s.startswith("pos_") for s in test_ids))
+        self.assertTrue(any(s.startswith("neg_") for s in test_ids))
+
+    def test_real_dataset_never_slides_windows_across_sessions(self):
+        from train_models import build_real_datasets, compute_class_weights
+
+        def sig(var):
+            return {"bssid": "AA:01", "raw_rssi": -60, "variance": var, "entropy": 0.2,
+                    "cross_correlation": 0.0, "spectral_energy": 0.0, "change_rate": 0.0}
+
+        records = [
+            ("s1", "empty_room", 0.0, "b1", 1000, [sig(0.1)]),
+            ("s1", "empty_room", 0.0, "b2", 3000, [sig(0.2)]),
+            ("s2", "person_walking", 1.0, "b3", 5000, [sig(8.0)]),
+        ]
+        lx, ly, cx, cy, meta = build_real_datasets(records, {"s1", "s2"}, {}, 30.0)
+        self.assertEqual(len(lx), 3)
+        self.assertEqual(len(cx), 3)
+        # First sample of s2 must be zero-padded before it — never containing s1's variance (0.1/0.2)!
+        s2_idx = next(i for i, m in enumerate(meta) if m["session_id"] == "s2")
+        self.assertEqual(float(np.sum(np.abs(lx[s2_idx][:-1]))), 0.0)
+        self.assertAlmostEqual(float(lx[s2_idx][-1][0]), 8.0, places=4)
+        self.assertAlmostEqual(float(ly[s2_idx]), 1.0)
+        cw = compute_class_weights(ly)
+        self.assertIsNotNone(cw)
+        self.assertGreater(cw[1], cw[0])
+
+    def test_real_mode_refuses_empty_labeled_sessions(self):
+        import argparse, tempfile
+        from unittest.mock import patch
+        from train_models import _run_real_training
+
+        args = argparse.Namespace(max_rows=0, test_split=0.25, map_radius_m=30.0, epochs=1, force=False, train_zone_self=False)
+        with tempfile.TemporaryDirectory() as td, patch("train_models._load_labeled_sessions", return_value=[]):
+            rc = _run_real_training(args, "Server=invalid;", Path(td), {})
+            self.assertEqual(rc, 2)
+            self.assertEqual(list(Path(td).glob("*.keras")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

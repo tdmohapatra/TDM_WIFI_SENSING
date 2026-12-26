@@ -1,9 +1,9 @@
 <Project>
   <PropertyGroup>
-    <Version>3.8.0</Version>
-    <AssemblyVersion>3.8.0.0</AssemblyVersion>
-    <FileVersion>3.8.0.0</FileVersion>
-    <InformationalVersion>3.8.0</InformationalVersion>
+    <Version>3.8.1</Version>
+    <AssemblyVersion>3.8.1.0</AssemblyVersion>
+    <FileVersion>3.8.1.0</FileVersion>
+    <InformationalVersion>3.8.1</InformationalVersion>
     <Product>STAR_SENSING</Product>
   </PropertyGroup>
 </Project>

@@ -82,9 +82,16 @@
 
 ---
 
-## 3. Accuracy Evaluation Protocol (`evaluation.py`)
+## 3. Real Ground-Truth Training & Evaluation (`train_models.py`, `evaluation.py`)
 
-Real-world accuracy **cannot** be inferred from heuristic/synthetic labels or live unlabeled runs. Use `src/StarSensing.Python/evaluation.py` against independent labeled CSV sessions (`empty_room`, `person_walking`, `person_stationary`, `multiple_people_moving`, `door_open_close`, `furniture_movement`, `wifi_interference`):
+As of **v3.8.1**, `src/StarSensing.Python/train_models.py` defaults to `--mode real`:
+- Reads completed human-labeled windows from existing `dbo.Labeled_Sessions` joined to `dbo.WiFi_Features` (refuses to self-distill `MotionConfidence` or invent synthetic data — exits `2` when missing).
+- Uses **whole-session stratified splitting** (`split_sessions_stratified`) so no adjacent batches leak between train and test, and builds LSTM windows strictly within each session.
+- Trains with `binary_crossentropy`, balanced `class_weight`, and `EarlyStopping(restore_best_weights=True)`.
+- Evaluates `Rule baseline`, `LSTM`, `CNN`, and `Ensemble` on held-out sessions via `evaluation.py`, and **only promotes** candidates from `models/candidates/` to `models/*.keras` when holdout F1 ≥ rule baseline (unless `--force` is passed). Writes `models/last_training_report.json`.
+- Skips `zone_model.keras` self-distillation by default (explicit `--train-zone-self` required).
+
+Record real sessions directly in **Control Center → Performance & Accuracy** (`empty_room`, `person_walking`, `person_stationary`, `multiple_people_moving`, `door_open_close`, `furniture_movement`, `wifi_interference`), or evaluate any labeled CSV offline:
 
 ```powershell
 cd src\StarSensing.Python

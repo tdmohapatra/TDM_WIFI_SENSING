@@ -33,3 +33,5 @@ Desktop.ini
 star_sensing_perf_*.txt
 star_sensing_diagnostics_*.txt
 src/StarSensing.Python/models/backups/
+src/StarSensing.Python/models/candidates/
+src/StarSensing.Python/models/last_training_report.json

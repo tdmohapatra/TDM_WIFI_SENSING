@@ -18,7 +18,10 @@ public partial class MainWindow : Window
     private readonly PythonSetupService _pythonService;
     private readonly DiagnosticsService _diagService;
     private readonly PerformanceMonitorService _perfMonitor = new();
+    private readonly LabeledSessionService _sessionService = new();
     private readonly DispatcherTimer _perfTimer;
+    private Guid? _activeSessionId;
+    private DateTimeOffset? _activeSessionStart;
     private IReadOnlyList<DiagnosticItem> _lastDiag = Array.Empty<DiagnosticItem>();
     private CancellationTokenSource? _pyTaskCts;
     private string _logFilter = "All";
@@ -40,9 +43,12 @@ public partial class MainWindow : Window
         _pythonService = new PythonSetupService(_paths);
         _diagService = new DiagnosticsService(_paths, _sqlService, _pythonService);
 
-        ModeText.Text = $"{_paths.ModeLabel}  ·  v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "3.8.0"}";
+        ModeText.Text = $"{_paths.ModeLabel}  ·  v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "3.8.1"}";
         if (_paths.PythonExe == null)
             IncludePythonCheck.IsChecked = false;
+
+        RecLabelCombo.ItemsSource = LabeledSessionService.ValidLabels;
+        RecLabelCombo.SelectedIndex = 0;
 
         _perfTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _perfTimer.Tick += (_, _) => SamplePerf();
@@ -325,16 +331,27 @@ public partial class MainWindow : Window
         AppendPyLog($"Port probe: {rep.PortStatusText}");
     }
 
+    private string BuildActiveSqlConnectionString()
+    {
+        bool winAuth = SqlWinAuthCheck.IsChecked == true;
+        return SqlSetupService.BuildConnectionString(SqlServerBox.Text, SqlDbBox.Text, winAuth, SqlUserBox.Text, winAuth ? null : GetSqlPasswordForUse());
+    }
+
     private async void OnPyTrainModels(object sender, RoutedEventArgs e)
     {
         var confirm = MessageBox.Show(
-            "Train LSTM, CNN, and Zone models now?\n\nIMPORTANT: Training on synthetic data or heuristic labels does NOT establish real-world accuracy.\nExisting .keras files will be backed up to models\\backups\\ before replacement.",
-            "Confirm Model Training",
+            "Train LSTM & CNN models from REAL completed sessions in dbo.Labeled_Sessions?\n\n" +
+            "• Never uses synthetic data or heuristic self-labels.\n" +
+            "• Splits train/test by WHOLE session (no leakage) and compares against the rule baseline.\n" +
+            "• Candidates are ONLY promoted to models\\*.keras when holdout F1 >= rule baseline.\n" +
+            "• Existing models are backed up to models\\backups\\ first.",
+            "Confirm Real Ground-Truth Training",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            MessageBoxImage.Question);
         if (confirm != MessageBoxResult.Yes) return;
 
-        await RunPyOpAsync("Train ML models (8 epochs)", ct => _pythonService.TrainModelsAsync(8, AppendPyLog, ct));
+        string cs = BuildActiveSqlConnectionString();
+        await RunPyOpAsync("Train real ground-truth models (20 epochs)", ct => _pythonService.TrainModelsAsync(20, AppendPyLog, ct, cs));
     }
 
     private void OnPyCancelTask(object sender, RoutedEventArgs e) => _pyTaskCts?.Cancel();
@@ -377,6 +394,7 @@ public partial class MainWindow : Window
         if (PerfTab?.IsSelected == true)
         {
             SamplePerf();
+            _ = LoadSessionsAsync();
             _perfTimer.Start();
         }
         else
@@ -391,7 +409,90 @@ public partial class MainWindow : Window
         PerfStatusText.Text = _perfMonitor.IsBenchmarking
             ? $"Recording benchmark — {_perfMonitor.SampleCount}/240 samples captured (started {_perfMonitor.BenchmarkStartedAt?.LocalDateTime:HH:mm:ss}). UI FPS ≠ RF scan Hz."
             : $"Live snapshot ({_perfMonitor.SampleCount} benchmark samples stored) — polls only while this tab is visible. UI FPS ≠ RF scan Hz.";
+
+        if (_activeSessionId.HasValue && _activeSessionStart.HasValue)
+        {
+            var elapsed = DateTimeOffset.UtcNow - _activeSessionStart.Value;
+            SessionRecStatusText.Text = $"● RECORDING '{RecLabelCombo.SelectedItem}' ({elapsed:mm\\:ss})";
+            SessionRecStatusText.Foreground = _red;
+        }
     }
+
+    private async Task LoadSessionsAsync()
+    {
+        try
+        {
+            var (rows, summary) = await _sessionService.GetSessionsAsync(BuildActiveSqlConnectionString());
+            SessionsList.ItemsSource = rows;
+            SessionSummaryText.Text = summary;
+        }
+        catch (Exception ex)
+        {
+            SessionSummaryText.Text = $"SQL unavailable — cannot load dbo.Labeled_Sessions ({DiagnosticsService.Redact(ex.Message)})";
+        }
+    }
+
+    private async void OnRecStart(object sender, RoutedEventArgs e)
+    {
+        string label = RecLabelCombo.SelectedItem?.ToString() ?? "empty_room";
+        try
+        {
+            var id = await _sessionService.StartSessionAsync(BuildActiveSqlConnectionString(), label, RecNotesBox.Text);
+            _activeSessionId = id;
+            _activeSessionStart = DateTimeOffset.UtcNow;
+            RecStartBtn.IsEnabled = false;
+            RecStopBtn.IsEnabled = true;
+            RecLabelCombo.IsEnabled = false;
+            SessionRecStatusText.Text = $"● RECORDING '{label}' (00:00)";
+            SessionRecStatusText.Foreground = _red;
+            await LoadSessionsAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(DiagnosticsService.Redact(ex.Message), "Failed to start labeled session", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void OnRecStop(object sender, RoutedEventArgs e)
+    {
+        if (!_activeSessionId.HasValue) return;
+        try
+        {
+            await _sessionService.EndSessionAsync(BuildActiveSqlConnectionString(), _activeSessionId.Value);
+            _activeSessionId = null;
+            _activeSessionStart = null;
+            RecStartBtn.IsEnabled = true;
+            RecStopBtn.IsEnabled = false;
+            RecLabelCombo.IsEnabled = true;
+            SessionRecStatusText.Text = "Saved session";
+            SessionRecStatusText.Foreground = _green;
+            RecNotesBox.Clear();
+            await LoadSessionsAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(DiagnosticsService.Redact(ex.Message), "Failed to stop labeled session", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void OnRecDelete(object sender, RoutedEventArgs e)
+    {
+        if (SessionsList.SelectedItem is not LabeledSessionRow row) return;
+        if (_activeSessionId == row.SessionId) { MessageBox.Show("Stop the active recording before deleting it."); return; }
+        var confirm = MessageBox.Show($"Delete labeled session '{row.Label}' ({row.StartedText}, {row.DurationText})?", "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+        try
+        {
+            await _sessionService.DeleteSessionAsync(BuildActiveSqlConnectionString(), row.SessionId);
+            await LoadSessionsAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(DiagnosticsService.Redact(ex.Message), "Delete failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void OnRecRefresh(object sender, RoutedEventArgs e) => await LoadSessionsAsync();
 
     private void OnPerfStart(object sender, RoutedEventArgs e)
     {

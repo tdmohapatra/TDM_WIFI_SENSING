@@ -2,7 +2,7 @@
 
 > **For AI agents and developers:** Read this file **first** before searching the codebase for any STAR_SENSING task. It maps features → files, data flows, and common change locations.
 
-Last updated: 2026-12-26 (v3.8.0 — .NET 10 + Live Sensing + Digital Twin + Setup Wizard + Performance & Accuracy Optimization)
+Last updated: 2026-12-26 (v3.8.1 — Real Ground-Truth Training & Session Recorder + V3.8 Performance Optimization)
 
 ---
 
@@ -37,7 +37,7 @@ STAR_SENSING/
 | `StarSensing.Core` | `net10.0` | Proto source of truth, C# models, interfaces |
 | `StarSensing.Engine` | `net10.0` | Background scan loop, freshness tracking, persistence, gRPC `:5050` |
 | `StarSensing.Dashboard` | `net10.0-windows10.0.19041.0` | WPF client (Obsidian Command Center, Live Sensing + 7 tabs), direct SQL for locations/replay |
-| `StarSensing.Launcher` | `net10.0-windows10.0.19041.0` | WPF Control Center UI (Start/Stop All, SQL Server Setup, Python ML Setup, Diagnostics, Requirements, Performance & Accuracy monitor, DPAPI secrets) |
+| `StarSensing.Launcher` | `net10.0-windows10.0.19041.0` | WPF Control Center UI (Start/Stop All, SQL Server Setup, Python ML Setup, Diagnostics, Requirements, Performance & Accuracy monitor, Ground-Truth Session Recorder, DPAPI secrets) |
 | `StarSensing.Python` | Python 3.10+ venv | gRPC ML server `:5051`, model training |
 | `tests/StarSensing.Tests` | `net10.0-windows10.0.19041.0` | xUnit automated tests |
 
@@ -64,8 +64,8 @@ STAR_SENSING/
 │  Python SignalProcessor      │   │  Database: StarSensing              │
 │  server.py                   │   │  Measurements, AccessPoints,        │
 │  motion, LSTM, CNN, spatial  │   │  WiFi_Features, Motion_Events,      │
-│                              │   │  Zone_State, Locations,             │
-│  train_models.py (offline)   │   │  LocationSignals                    │
+│  train_models.py --mode real │   │  Zone_State, Labeled_Sessions,      │
+│  (from Labeled_Sessions)     │   │  Locations, LocationSignals         │
 └──────────────────────────────┘   └─────────────────────────────────────┘
 ```
 

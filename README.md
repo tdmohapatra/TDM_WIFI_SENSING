@@ -53,7 +53,7 @@ flowchart LR
     Dashboard -- "direct SQL\n(locations/replay)" --> SQL
 ```
 
-- **Launcher** (`.NET 10` WPF): Control Center with one-click `START ALL` / `STOP ALL`, individual `Start` / `Stop` / `Restart`, live logs, **SQL Server Setup Wizard** (DPAPI-protected SQL Auth), **Python ML Setup Wizard**, **Diagnostics** (secret-redacted report), **Requirements**, and **Performance & Accuracy** monitor (bounded per-process CPU/RAM benchmarks).
+- **Launcher** (`.NET 10` WPF): Control Center with one-click `START ALL` / `STOP ALL`, individual `Start` / `Stop` / `Restart`, live logs, **SQL Server Setup Wizard** (DPAPI-protected SQL Auth), **Python ML Setup Wizard**, **Diagnostics** (secret-redacted report), **Requirements**, and **Performance & Accuracy** (bounded per-process CPU/RAM benchmarks + **Ground-Truth Session Recorder**).
 - **Engine** (`.NET 10`, ManagedNativeWifi, Grpc.AspNetCore): Scan loop with duplicate/freshness tracking, persistence, gRPC server (`:5050`). Runs standalone — Python is optional.
 - **Python** (optional, gRPC `:5051`): LSTM/CNN motion scores, spatial zone inference, RF disturbance detection. Engine falls back to rule-based `MotionDetectorService` when Python is unavailable.
 - **SQL Server** (`StarSensing` DB, optional): Single source of truth, schema auto-created on first run.
@@ -80,11 +80,11 @@ src/StarSensing.Core/        Protos/, Models/, Interfaces/ — shared contracts
 src/StarSensing.Engine/      Services/, Workers/           — scan → store → process → publish
 src/StarSensing.Dashboard/   Views/, ViewModels/, Services/, Controls/, Themes/ — Live Sensing + 7 tabs
 src/StarSensing.Launcher/    WPF Control Center (Start/Stop All, per-service controls, live logs)
-src/StarSensing.Python/      *.py, models/ (.keras), protos/, tests/ — gRPC ML server + training
+src/StarSensing.Python/      *.py, models/ (.keras), protos/, tests/ — gRPC ML server + real ground-truth trainer
 tests/StarSensing.Tests/     xUnit automated test suite
 scripts/                     Setup, launch, purge, and Publish-Portable.ps1 scripts
 .github/workflows/ci.yml     GitHub Actions CI (.NET 10, Python tests, tag/dispatch portable zip)
-docs/                        V3.5 implementation guide & screenshots
+docs/                        Architecture guides, benchmarks, audits & screenshots
 ```
 
 See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md), [`docs/PERFORMANCE_BENCHMARKS.md`](docs/PERFORMANCE_BENCHMARKS.md), and [`docs/MATH_ML_ACCURACY_AUDIT.md`](docs/MATH_ML_ACCURACY_AUDIT.md).
@@ -141,6 +141,14 @@ cd src/StarSensing.Python
 
 GitHub Actions (`.github/workflows/ci.yml`) runs `.NET 10` build/tests and Python unit tests on every push/PR to `main`, and publishes `star-sensing-win-x64` (`artifacts/portable.zip`) on `v*` tags or manual `workflow_dispatch`.
 
+## Real ground-truth model training (v3.8.1+)
+
+`train_models.py` defaults to `--mode real` — it trains strictly from human-labeled sessions in `dbo.Labeled_Sessions` (never silently falling back to heuristic self-labels or synthetic data):
+
+1. Open **Control Center → Performance & Accuracy → Ground-Truth Session Recorder** and record at least **2 motion** sessions (e.g., `person_walking`, `door_open_close`) and **2 non-motion** sessions (e.g., `empty_room`, `person_stationary`, `wifi_interference`).
+2. Click **Train Models...** in **Python ML Setup** (or run `.\venv\Scripts\python.exe train_models.py --mode real` inside `src\StarSensing.Python`).
+3. Training splits **by whole session** (no leakage), never slides LSTM windows across session boundaries, evaluates `Rule` vs. `LSTM` vs. `CNN` vs. `Ensemble` via `evaluation.py`, and **only promotes** candidates to `models/*.keras` when holdout F1 ≥ rule baseline (saving metrics to `models/last_training_report.json`).
+
 ## Database overview
 
 | Table | Owner | Contents |
@@ -148,5 +156,6 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `.NET 10` build/tests and Pytho
 | `Measurements`, `AccessPoints` | Engine | Raw RSSI scans, AP metadata |
 | `WiFi_Features` | Engine | Variance/entropy/motion confidence per batch+AP (training + replay) |
 | `Motion_Events`, `Zone_State`, `Rf_Disturbances` | Engine | Motion events, spatial zone occupancy, conservative RF disturbances |
+| `Labeled_Sessions` | Launcher / Engine | Human ground-truth session windows (`empty_room`, `person_walking`, etc.) for `--mode real` training |
 | `Locations`, `LocationSignals` | Dashboard | Named map snapshots + per-BSSID bearing/distance |
 | `RouterBearings`, `MapSettings` | Dashboard | Persistent calibrated bearings, north offset |
