@@ -6,13 +6,16 @@ using System.Windows.Threading;
 namespace StarSensing.Dashboard.Services;
 
 /// <summary>Loads SQL timeline for a time range and drives play/pause/scrub across tabs.</summary>
-public partial class HistoricalTimelineService : ObservableObject
+public partial class HistoricalTimelineService : ObservableObject, IDisposable
 {
     private readonly SensingDataService _data;
     private readonly TimeRangeService _timeRange;
     private readonly DispatcherTimer _playTimer;
     private List<ReplayFrame> _frames = new();
     private int _index;
+    private long _reloadSeq;
+
+    public void Dispose() => _playTimer.Stop();
 
     public event Action<ReplayFrame>? FrameChanged;
 
@@ -44,6 +47,7 @@ public partial class HistoricalTimelineService : ObservableObject
 
     public async Task ReloadAsync()
     {
+        long seq = Interlocked.Increment(ref _reloadSeq);
         if (_timeRange.IsLiveMode)
         {
             StopInternal();
@@ -56,9 +60,15 @@ public partial class HistoricalTimelineService : ObservableObject
         long fromMs = _timeRange.FromUtc.ToUnixTimeMilliseconds();
         long toMs = _timeRange.ToUtc.ToUnixTimeMilliseconds();
         var timeline = await _data.GetReplayTimelineAsync(fromMs, toMs, 800);
+        // Drop stale results if user changed range or returned to Live while querying SQL.
+        if (seq != Interlocked.Read(ref _reloadSeq) || _timeRange.IsLiveMode)
+            return;
+
         var disp = Application.Current?.Dispatcher;
         void Apply()
         {
+            if (seq != Interlocked.Read(ref _reloadSeq) || _timeRange.IsLiveMode)
+                return;
             _frames = timeline.ToList();
             FrameCount = _frames.Count;
             _index = 0;
@@ -70,7 +80,7 @@ public partial class HistoricalTimelineService : ObservableObject
             if (_frames.Count > 0)
                 ApplyFrame(_frames[0]);
         }
-        if (disp != null && !disp.CheckAccess()) disp.Invoke(Apply);
+        if (disp != null && !disp.CheckAccess()) _ = disp.BeginInvoke(Apply);
         else Apply();
     }
 

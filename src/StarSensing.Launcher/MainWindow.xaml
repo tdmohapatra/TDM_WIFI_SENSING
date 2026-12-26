@@ -141,7 +141,7 @@
                                             <TextBlock Text="Dashboard UI" FontSize="14" FontWeight="SemiBold"/>
                                         </StackPanel>
                                     </DockPanel>
-                                    <TextBlock Name="DashDetailText" Text="WPF v3.8 Live Sensing &amp; Digital Twin" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
+                                    <TextBlock Name="DashDetailText" Text="WPF v4.0 Live Sensing &amp; Digital Twin" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="17,4,0,0"/>
                                     <TextBlock Name="DashMetaText" Text="PID: —  ·  Uptime: —" FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="17,2,0,0"/>
                                 </StackPanel>
                             </DockPanel>

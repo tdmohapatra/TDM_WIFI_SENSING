@@ -5,8 +5,9 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:viewmodels="clr-namespace:StarSensing.Dashboard.ViewModels"
         xmlns:views="clr-namespace:StarSensing.Dashboard.Views"
+        xmlns:ni="clr-namespace:StarSensing.Dashboard.Views.NetworkIntel"
         mc:Ignorable="d"
-        Title="STAR_SENSING Dashboard"
+        Title="STAR_SENSING v4.1.0 — RF Sensing &amp; Network Intelligence"
         Background="{StaticResource BgBrush}"
         Foreground="{StaticResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFont}"
@@ -119,115 +120,156 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Collapsible Left Navigation Rail -->
+            <!-- Collapsible 7-Group Hierarchical Navigation Rail -->
             <Border Grid.Column="0" Background="{StaticResource PanelBgBrush}"
                     BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,1,0">
                 <DockPanel LastChildFill="True">
-                    <TextBlock DockPanel.Dock="Bottom" Text=".NET 10 · 30 FPS UI"
-                               FontSize="10" FontFamily="{StaticResource MonoFont}"
+                    <TextBlock DockPanel.Dock="Bottom" Text="v4.1.0 · TD MOHAPATRA"
+                               FontSize="9.5" FontFamily="{StaticResource MonoFont}"
                                Foreground="{StaticResource TextMutedBrush}"
-                               Margin="14,10" Visibility="{Binding SidebarLabelVisibility}"/>
+                               Margin="12,8" Visibility="{Binding SidebarLabelVisibility}"/>
 
-                    <StackPanel Margin="0,10,0,0">
-                        <TextBlock Text="SENSING" FontSize="10" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextMutedBrush}" Margin="16,4,0,6"
-                                   Visibility="{Binding SidebarLabelVisibility}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,6,0,8">
+                            <!-- GROUP 1: SENSING & INTELLIGENCE (7 original) -->
+                            <Expander Style="{StaticResource NavGroupExpander}" IsExpanded="True" Header="SENSING &amp; INTELLIGENCE">
+                                <StackPanel>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" IsChecked="True" Tag="0||Live Sensing" Checked="OnNavRadioChecked" ToolTip="Live Sensing Command Center">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◈" Width="26" TextAlignment="Center"/><TextBlock Text="Live Sensing" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="1||Signal Monitor" Checked="OnNavRadioChecked" ToolTip="Signal Monitor">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◉" Width="26" TextAlignment="Center"/><TextBlock Text="Signal Monitor" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="2||Heatmap" Checked="OnNavRadioChecked" ToolTip="Heatmap (Channel &amp; Spatial 3D)">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="▦" Width="26" TextAlignment="Center"/><TextBlock Text="Heatmap" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="3||Radar" Checked="OnNavRadioChecked" ToolTip="Radar Sweep">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◎" Width="26" TextAlignment="Center"/><TextBlock Text="Radar" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="4||Area Map" Checked="OnNavRadioChecked" ToolTip="Area Map (3D APs &amp; Calibration)">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="⌖" Width="26" TextAlignment="Center"/><TextBlock Text="Area Map" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="5||SolidView" Checked="OnNavRadioChecked" ToolTip="SolidView 3D Waveforms">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="▤" Width="26" TextAlignment="Center"/><TextBlock Text="SolidView" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="6||Motion" Checked="OnNavRadioChecked" ToolTip="Motion &amp; SQL Replay">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◷" Width="26" TextAlignment="Center"/><TextBlock Text="Motion" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Expander>
 
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     IsChecked="True" Tag="0" Checked="OnNavRadioChecked"
-                                     ToolTip="Live Sensing Command Center">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="◈" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Live Sensing" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
+                            <!-- GROUP 2: NETWORK INTELLIGENCE (5 new) -->
+                            <Expander Style="{StaticResource NavGroupExpander}" IsExpanded="True" Header="NETWORK INTELLIGENCE">
+                                <StackPanel>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="9|NetworkOverview|Network Overview" Checked="OnNavRadioChecked" ToolTip="Network Overview">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◩" Width="26" TextAlignment="Center"/><TextBlock Text="Network Overview" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="10|InternetStability|Internet Stability" Checked="OnNavRadioChecked" ToolTip="Internet Stability">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="∿" Width="26" TextAlignment="Center"/><TextBlock Text="Internet Stability" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="10|PerformanceMonitor|Performance Monitor" Checked="OnNavRadioChecked" ToolTip="Performance Monitor">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◶" Width="26" TextAlignment="Center"/><TextBlock Text="Performance Monitor" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="11|WiFiInterference|Wi-Fi Interference" Checked="OnNavRadioChecked" ToolTip="Wi-Fi Interference">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="≋" Width="26" TextAlignment="Center"/><TextBlock Text="Wi-Fi Interference" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="11|ChannelAdvisor|Channel Advisor" Checked="OnNavRadioChecked" ToolTip="Channel Advisor">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="⊞" Width="26" TextAlignment="Center"/><TextBlock Text="Channel Advisor" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Expander>
 
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="1" Checked="OnNavRadioChecked"
-                                     ToolTip="Signal Monitor">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="◉" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Signal Monitor" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
+                            <!-- GROUP 3: NETWORK DIAGNOSTICS (4 new) -->
+                            <Expander Style="{StaticResource NavGroupExpander}" IsExpanded="False" Header="NETWORK DIAGNOSTICS">
+                                <StackPanel>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="12|SmartTroubleshooting|Smart Troubleshooting" Checked="OnNavRadioChecked" ToolTip="Smart Troubleshooting">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="✓" Width="26" TextAlignment="Center"/><TextBlock Text="Smart Troubleshooting" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="12|AiDiagnostics|AI Diagnostics" Checked="OnNavRadioChecked" ToolTip="AI / Heuristic Diagnostics">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="✦" Width="26" TextAlignment="Center"/><TextBlock Text="AI Diagnostics" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="12|OutagePatternAnalysis|Outage Pattern Analysis" Checked="OnNavRadioChecked" ToolTip="Outage Pattern Analysis">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◴" Width="26" TextAlignment="Center"/><TextBlock Text="Outage Pattern Analysis" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="12|NetworkHistory|Network History" Checked="OnNavRadioChecked" ToolTip="Network History">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="☰" Width="26" TextAlignment="Center"/><TextBlock Text="Network History" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Expander>
 
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="2" Checked="OnNavRadioChecked"
-                                     ToolTip="Heatmap (Channel &amp; Spatial 3D)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="▦" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Heatmap" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
+                            <!-- GROUP 4: COVERAGE & ENVIRONMENT (3 new + original Digital Twin) -->
+                            <Expander Style="{StaticResource NavGroupExpander}" IsExpanded="False" Header="COVERAGE &amp; ENVIRONMENT">
+                                <StackPanel>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="13|DeadZoneAnalyzer|Wi-Fi Dead Zone Analyzer" Checked="OnNavRadioChecked" ToolTip="Wi-Fi Dead Zone Analyzer">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◌" Width="26" TextAlignment="Center"/><TextBlock Text="Wi-Fi Dead Zone Analyzer" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="13|CoverageMap|Wi-Fi Coverage Map" Checked="OnNavRadioChecked" ToolTip="Wi-Fi Coverage Map">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="▣" Width="26" TextAlignment="Center"/><TextBlock Text="Wi-Fi Coverage Map" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="8||Environment Digital Twin" Checked="OnNavRadioChecked" ToolTip="Environment Digital Twin (2D/3D Room Editor &amp; Overlays)">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◫" Width="26" TextAlignment="Center"/><TextBlock Text="Environment Digital Twin" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="13|RfChangeDetector|RF Change Detector" Checked="OnNavRadioChecked" ToolTip="RF Change Detector">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="△" Width="26" TextAlignment="Center"/><TextBlock Text="RF Change Detector" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Expander>
 
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="3" Checked="OnNavRadioChecked"
-                                     ToolTip="Radar Sweep">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="◎" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Radar" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
+                            <!-- GROUP 5: SECURITY & ALERTS (3 new) -->
+                            <Expander Style="{StaticResource NavGroupExpander}" IsExpanded="False" Header="SECURITY &amp; ALERTS">
+                                <StackPanel>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="14|WiFiSecurityMonitor|Wi-Fi Security Monitor" Checked="OnNavRadioChecked" ToolTip="Wi-Fi Security Monitor">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="⛨" Width="26" TextAlignment="Center"/><TextBlock Text="Wi-Fi Security Monitor" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="14|RealTimeAlerts|Real-Time Alerts" Checked="OnNavRadioChecked" ToolTip="Real-Time Alerts">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="⚠" Width="26" TextAlignment="Center"/><TextBlock Text="Real-Time Alerts" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="14|AlertHistory|Alert History" Checked="OnNavRadioChecked" ToolTip="Alert History">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◵" Width="26" TextAlignment="Center"/><TextBlock Text="Alert History" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Expander>
 
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="4" Checked="OnNavRadioChecked"
-                                     ToolTip="Area Map (3D APs &amp; Calibration)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⌖" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Area Map" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
+                            <!-- GROUP 6: REPORTS & ANALYTICS (4 new) -->
+                            <Expander Style="{StaticResource NavGroupExpander}" IsExpanded="False" Header="REPORTS &amp; ANALYTICS">
+                                <StackPanel>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="15|DailyReports|Daily Reports" Checked="OnNavRadioChecked" ToolTip="Daily Reports">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="▤" Width="26" TextAlignment="Center"/><TextBlock Text="Daily Reports" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="15|WeeklyReports|Weekly Reports" Checked="OnNavRadioChecked" ToolTip="Weekly Reports">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="▥" Width="26" TextAlignment="Center"/><TextBlock Text="Weekly Reports" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="15|CoverageReports|Coverage Reports" Checked="OnNavRadioChecked" ToolTip="Coverage Reports">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="▦" Width="26" TextAlignment="Center"/><TextBlock Text="Coverage Reports" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="10|NetworkAnalytics|Network Analytics" Checked="OnNavRadioChecked" ToolTip="Network Analytics">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◰" Width="26" TextAlignment="Center"/><TextBlock Text="Network Analytics" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Expander>
 
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="5" Checked="OnNavRadioChecked"
-                                     ToolTip="SolidView 3D Waveforms">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="▤" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="SolidView" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
-
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="6" Checked="OnNavRadioChecked"
-                                     ToolTip="Motion &amp; SQL Replay">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="◷" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Motion" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
-
-                        <Separator Margin="12,12,12,8"/>
-                        <TextBlock Text="UTILITIES" FontSize="10" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextMutedBrush}" Margin="16,2,0,6"
-                                   Visibility="{Binding SidebarLabelVisibility}"/>
-
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="7" Checked="OnNavRadioChecked"
-                                     ToolTip="Wi-Fi Operations &amp; Diagnostics">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚙" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Operations" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
-
-                        <RadioButton Style="{StaticResource NavRailButton}" GroupName="Nav"
-                                     Tag="8" Checked="OnNavRadioChecked"
-                                     ToolTip="Environment Digital Twin (2D/3D Room Editor &amp; Overlays)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="◫" Width="28" TextAlignment="Center" FontSize="14"/>
-                                <TextBlock Text="Digital Twin" VerticalAlignment="Center" Margin="6,0,0,0"
-                                           Visibility="{Binding SidebarLabelVisibility}"/>
-                            </StackPanel>
-                        </RadioButton>
-                    </StackPanel>
+                            <!-- GROUP 7: OPERATIONS & SETTINGS (original Operations + 3 new) -->
+                            <Expander Style="{StaticResource NavGroupExpander}" IsExpanded="True" Header="OPERATIONS &amp; SETTINGS">
+                                <StackPanel>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="7||Operations" Checked="OnNavRadioChecked" ToolTip="Wi-Fi Operations &amp; Profiles">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="⚙" Width="26" TextAlignment="Center"/><TextBlock Text="Operations" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="16|MonitoringSettings|Monitoring Settings" Checked="OnNavRadioChecked" ToolTip="Monitoring Settings">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◧" Width="26" TextAlignment="Center"/><TextBlock Text="Monitoring Settings" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="16|AlertConfiguration|Alert Configuration" Checked="OnNavRadioChecked" ToolTip="Alert Configuration">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◨" Width="26" TextAlignment="Center"/><TextBlock Text="Alert Configuration" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="16|DataManagement|Data Management" Checked="OnNavRadioChecked" ToolTip="Data Management">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="◳" Width="26" TextAlignment="Center"/><TextBlock Text="Data Management" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource NavSubButton}" GroupName="Nav" Tag="17||How It Works &amp; Theory" Checked="OnNavRadioChecked" ToolTip="Visual Guide, Formulas, Theory &amp; Creator Signature">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="∑" Width="26" TextAlignment="Center"/><TextBlock Text="How It Works &amp; Theory" Margin="4,0,0,0" Visibility="{Binding SidebarLabelVisibility}"/></StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
 
@@ -266,6 +308,33 @@
                 <TabItem Header="Environment Digital Twin">
                     <views:EnvironmentDigitalTwinView x:Name="DigitalTwinViewControl" DataContext="{Binding EnvironmentDigitalTwinVM}"/>
                 </TabItem>
+                <TabItem Header="Network Overview">
+                    <ni:NetworkOverviewView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="Network Telemetry">
+                    <ni:NetworkTelemetryView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="Channel Intel">
+                    <ni:ChannelIntelView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="Diagnostics">
+                    <ni:DiagnosticsView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="Coverage Intel">
+                    <ni:CoverageIntelView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="Security Alerts">
+                    <ni:SecurityAlertsView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="Reports">
+                    <ni:ReportsView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="Intel Settings">
+                    <ni:IntelSettingsView DataContext="{Binding NetworkIntelVM}"/>
+                </TabItem>
+                <TabItem Header="How It Works">
+                    <ni:HowItWorksView/>
+                </TabItem>
             </TabControl>
         </Grid>
 
@@ -273,7 +342,7 @@
         <Border Grid.Row="2" Background="#0A101E"
                 BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,1,0,0" Padding="12,0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="Rendering FPS ≠ RF scan rate (~0.2–0.5 Hz commodity RSSI)"
+                <TextBlock DockPanel.Dock="Right" Text="© 2026 TD MOHAPATRA  ·  Rendering FPS ≠ RF scan rate (~0.2–0.5 Hz commodity RSSI)"
                            Foreground="{StaticResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding ConnectionStatus}" Foreground="{StaticResource TextSecondaryBrush}"
                            FontSize="11" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center"

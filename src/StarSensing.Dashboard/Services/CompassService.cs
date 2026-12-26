@@ -48,8 +48,8 @@ public sealed class CompassService : IDisposable
 
         try
         {
-            var readingProp = _compass.GetType().GetProperty("GetCurrentReading");
-            var reading = readingProp?.GetMethod?.Invoke(_compass, null);
+            var readingMethod = _compass.GetType().GetMethod("GetCurrentReading", Type.EmptyTypes);
+            var reading = readingMethod?.Invoke(_compass, null);
             if (reading == null) return _lastHeading > 0 ? _lastHeading : null;
 
             var headingProp = reading.GetType().GetProperty("HeadingMagneticNorth")

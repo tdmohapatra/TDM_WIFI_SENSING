@@ -16,6 +16,7 @@ public class SqlServerStoreService : ISignalStore, IDisposable
     private readonly ILogger<SqlServerStoreService> _logger;
     private SqlConnection? _connection;
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private volatile bool _disposed;
 
     public SqlServerStoreService(IConfiguration config, ILogger<SqlServerStoreService> logger)
     {
@@ -39,14 +40,18 @@ public class SqlServerStoreService : ISignalStore, IDisposable
         await _lock.WaitAsync(ct);
         try
         {
-            // 1) Ensure the database exists (connect to master).
+            // 1) Ensure the database exists safely (parameterized DB_ID + QUOTENAME).
             await using (var master = new SqlConnection(_masterConnectionString))
             {
                 await master.OpenAsync(ct);
                 await using var createDb = master.CreateCommand();
-                createDb.CommandText = $@"
-                    IF DB_ID(N'{_databaseName}') IS NULL
-                        CREATE DATABASE [{_databaseName}];";
+                createDb.CommandText = @"
+                    IF DB_ID(@dbName) IS NULL
+                    BEGIN
+                        DECLARE @sql NVARCHAR(512) = N'CREATE DATABASE ' + QUOTENAME(@dbName) + N';';
+                        EXEC sys.sp_executesql @sql;
+                    END;";
+                createDb.Parameters.AddWithValue("@dbName", _databaseName);
                 await createDb.ExecuteNonQueryAsync(ct);
             }
 
@@ -255,10 +260,12 @@ public class SqlServerStoreService : ISignalStore, IDisposable
 
             _logger.LogInformation("SQL Server database '{Database}' initialized.", _databaseName);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to initialize SQL Server database. ConnectionString hint: {Hint}",
-                _masterConnectionString);
+            var sb = new SqlConnectionStringBuilder(_connectionString);
+            _logger.LogError(ex, "Failed to initialize SQL Server database '{Database}' on '{Server}'.",
+                sb.InitialCatalog, sb.DataSource);
         }
         finally
         {
@@ -1008,7 +1015,9 @@ public class SqlServerStoreService : ISignalStore, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _connection?.Dispose();
-        _lock.Dispose();
+        // Do not dispose _lock while an aborted BackgroundService may still exit its finally block.
     }
 }

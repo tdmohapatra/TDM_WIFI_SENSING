@@ -35,9 +35,10 @@ public sealed class ServiceManager : IDisposable
     private readonly Dictionary<ManagedServiceId, ManagedServiceState> _transient = new();
     private readonly List<LogEntry> _logs = new(MaxLogEntries);
     private readonly object _logLock = new();
+    private readonly object _procLock = new();
     private readonly Timer _pollTimer;
-    private bool _disposed;
-    private bool _polling;
+    private volatile bool _disposed;
+    private int _pollingFlag;
 
     public ServicePaths Paths => _paths;
     public event Action<IReadOnlyDictionary<ManagedServiceId, ServiceSnapshot>>? SnapshotsUpdated;
@@ -287,10 +288,18 @@ public sealed class ServiceManager : IDisposable
         proc.Exited += (_, _) =>
         {
             if (_disposed) return;
-            _owned[id] = null;
-            _startedAt[id] = null;
-            _transient.Remove(id);
-            Log(srcName, $"Exited (code {(proc.HasExited ? proc.ExitCode : -1)}).");
+            int exitCode = -1;
+            try { exitCode = proc.ExitCode; } catch { }
+            lock (_procLock)
+            {
+                if (ReferenceEquals(_owned.GetValueOrDefault(id), proc))
+                {
+                    _owned[id] = null;
+                    _startedAt[id] = null;
+                    _transient.Remove(id);
+                }
+            }
+            Log(srcName, $"Exited (code {exitCode}).");
             _ = PollAsync();
         };
 
@@ -302,9 +311,12 @@ public sealed class ServiceManager : IDisposable
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
             }
-            _owned[id] = proc;
-            _startedAt[id] = DateTimeOffset.UtcNow;
-            _transient.Remove(id);
+            lock (_procLock)
+            {
+                _owned[id] = proc;
+                _startedAt[id] = DateTimeOffset.UtcNow;
+                _transient.Remove(id);
+            }
             Log(srcName, $"Started (PID {proc.Id}).");
         }
         catch (Exception ex)
@@ -423,9 +435,12 @@ public sealed class ServiceManager : IDisposable
             };
             using var p = Process.Start(psi);
             if (p == null) return (-1, "");
-            string text = await p.StandardOutput.ReadToEndAsync();
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            var errTask = p.StandardError.ReadToEndAsync();
             await p.WaitForExitAsync();
-            return (p.ExitCode, text);
+            string text = await outTask;
+            string err = await errTask;
+            return (p.ExitCode, string.IsNullOrWhiteSpace(err) ? text : text + "\n" + err);
         }
         catch (Exception ex)
         {
@@ -435,8 +450,7 @@ public sealed class ServiceManager : IDisposable
 
     public async Task PollAsync()
     {
-        if (_disposed || _polling) return;
-        _polling = true;
+        if (_disposed || Interlocked.CompareExchange(ref _pollingFlag, 1, 0) != 0) return;
         try
         {
             var result = new Dictionary<ManagedServiceId, ServiceSnapshot>();
@@ -502,13 +516,17 @@ public sealed class ServiceManager : IDisposable
                 FormatState(dashState),
                 dashPid,
                 dashAlive ? _startedAt[ManagedServiceId.Dashboard] : null,
-                _paths.DashboardExe == null ? "Dashboard executable missing — build solution" : "WPF v3.7 Live Sensing & Digital Twin");
+                _paths.DashboardExe == null ? "Dashboard executable missing — build solution" : "WPF v4.0 Live Sensing & Digital Twin");
 
             SnapshotsUpdated?.Invoke(result);
         }
+        catch (Exception ex)
+        {
+            Log("System", $"Poll error: {ex.Message}", isError: true);
+        }
         finally
         {
-            _polling = false;
+            Interlocked.Exchange(ref _pollingFlag, 0);
         }
     }
 

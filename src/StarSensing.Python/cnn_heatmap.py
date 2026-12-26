@@ -37,8 +37,8 @@ def build_activity_grid(
             h = int.from_bytes(digest, "big") % 10000
             angle = (h % 360) / 360.0
             dist = 0.15 + (h % 100) / 200.0
-            x = 0.5 + 0.4 * np.cos(angle * 2 * np.pi)
-            y = 0.5 + 0.4 * np.sin(angle * 2 * np.pi) * dist
+            x = 0.5 + 0.4 * dist * np.cos(angle * 2 * np.pi)
+            y = 0.5 + 0.4 * dist * np.sin(angle * 2 * np.pi)
 
         col = int(np.clip(x, 0, 0.999) * GRID)
         row = int(np.clip(y, 0, 0.999) * GRID)
@@ -116,14 +116,20 @@ class CnnHeatmapAnalyzer:
             try:
                 x = norm.reshape(1, GRID, GRID, 1).astype(np.float32)
                 pred = float(self._keras_model(x, training=False).numpy()[0][0])
-                return float(np.clip(pred, 0.0, 1.0)), grid
+                if np.isfinite(pred):
+                    return float(np.clip(pred, 0.0, 1.0)), grid
             except Exception as ex:
                 logger.debug("Keras CNN predict failed: %s", ex)
 
         if self._sklearn_model is not None:
             try:
-                pred = float(self._sklearn_model.predict(norm.flatten().reshape(1, -1))[0])
-                return float(np.clip(pred, 0.0, 1.0)), grid
+                inp = norm.flatten().reshape(1, -1)
+                if hasattr(self._sklearn_model, "predict_proba"):
+                    pred = float(self._sklearn_model.predict_proba(inp)[0][1])
+                else:
+                    pred = float(self._sklearn_model.predict(inp)[0])
+                if np.isfinite(pred):
+                    return float(np.clip(pred, 0.0, 1.0)), grid
             except Exception as ex:
                 logger.debug("Sklearn CNN predict failed: %s", ex)
 

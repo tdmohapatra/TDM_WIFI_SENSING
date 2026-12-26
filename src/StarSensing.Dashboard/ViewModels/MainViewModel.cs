@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using StarSensing.Core.Protos;
 using StarSensing.Dashboard.Services;
+using StarSensing.Dashboard.Services.NetworkIntel;
 
 namespace StarSensing.Dashboard.ViewModels;
 
@@ -37,22 +38,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PageTitle))]
     private int _selectedTabIndex;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageTitle))]
+    private string _activePageTitle = "LIVE SENSING";
 
-    public string PageTitle => SelectedTabIndex switch
-    {
-        0 => "LIVE SENSING",
-        1 => "SIGNAL MONITOR",
-        2 => "HEATMAP",
-        3 => "RADAR",
-        4 => "AREA MAP",
-        5 => "SOLIDVIEW",
-        6 => "MOTION",
-        7 => "OPERATIONS",
-        8 => "ENVIRONMENT DIGITAL TWIN",
-        _ => "RF COMMAND"
-    };
+    public string PageTitle => ActivePageTitle;
 
-    public GridLength SidebarWidth => new(IsSidebarExpanded ? 210 : 64);
+    public GridLength SidebarWidth => new(IsSidebarExpanded ? 242 : 64);
     public Visibility SidebarLabelVisibility => IsSidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
 
     partial void OnSoundEnabledChanged(bool value) => SoundService.Enabled = value;
@@ -77,6 +69,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public NetworkOpsViewModel NetworkOpsVM { get; }
     public SolidViewViewModel SolidViewVM { get; }
     public EnvironmentDigitalTwinViewModel EnvironmentDigitalTwinVM { get; }
+    public NetworkIntelViewModel NetworkIntelVM { get; }
 
     public MainViewModel()
     {
@@ -101,6 +94,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         NetworkOpsVM = new NetworkOpsViewModel();
         SolidViewVM = new SolidViewViewModel(_grpcService, _networkFilterManager, _environmentStream, _measurementStream);
         EnvironmentDigitalTwinVM = new EnvironmentDigitalTwinViewModel(_networkFilterManager, _environmentStream, _measurementStream, _bearingStore, _compass, HeatmapVM.SpatialMemory, _sensingData, _timeRange, _timeline);
+        NetworkIntelVM = new NetworkIntelViewModel(_networkFilterManager, _environmentStream, HeatmapVM.SpatialMemory);
 
         _freshBadgeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _freshBadgeTimer.Tick += (_, _) =>
@@ -164,7 +158,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand] private void ToggleSidebar() => IsSidebarExpanded = !IsSidebarExpanded;
-    [RelayCommand] private void Navigate(string indexStr) { if (int.TryParse(indexStr, out var i)) SelectedTabIndex = i; }
+    [RelayCommand] private void Navigate(string indexStr) { if (int.TryParse(indexStr, out var i)) NavigateTo(i, null, null); }
+
+    public void NavigateTo(int tabIndex, NetworkIntelSection? intelSection, string? label)
+    {
+        if (intelSection.HasValue)
+            NetworkIntelVM.ActiveSection = intelSection.Value;
+        SelectedTabIndex = tabIndex;
+        ActivePageTitle = !string.IsNullOrWhiteSpace(label)
+            ? label.ToUpperInvariant()
+            : tabIndex switch
+            {
+                0 => "LIVE SENSING",
+                1 => "SIGNAL MONITOR",
+                2 => "HEATMAP",
+                3 => "RADAR",
+                4 => "AREA MAP",
+                5 => "SOLIDVIEW",
+                6 => "MOTION",
+                7 => "OPERATIONS",
+                8 => "ENVIRONMENT DIGITAL TWIN",
+                _ => "NETWORK INTELLIGENCE"
+            };
+    }
 
     [RelayCommand]
     private void Connect()
@@ -187,6 +203,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _freshBadgeTimer.Stop();
+        NetworkIntelVM.Dispose();
         LiveSensingVM.Dispose();
         EnvironmentDigitalTwinVM.Dispose();
         _measurementStream.Dispose();

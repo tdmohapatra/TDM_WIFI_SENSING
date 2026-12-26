@@ -485,12 +485,13 @@ public partial class AreaMapView : UserControl
                 ? SKColor.Parse("#43e3a0").WithAlpha(140)
                 : SKColor.Parse("#4361ee").WithAlpha(70);
 
+            using var dash = calibrated ? null : SKPathEffect.CreateDash([6f * ui, 4f * ui], 0);
             using var ray = new SKPaint
             {
                 Color = color,
                 StrokeWidth = (calibrated ? 2f : 1f) * ui,
                 IsAntialias = true,
-                PathEffect = calibrated ? null : SKPathEffect.CreateDash(new[] { 6f * ui, 4f * ui }, 0)
+                PathEffect = dash
             };
             canvas.DrawLine(you, edge, ray);
 
@@ -782,11 +783,12 @@ public partial class AreaMapView : UserControl
             SKColor occColor = SKColor.Parse("#00f5d4");
 
             // Ground motion disc — size and alpha = motion strength
+            using var discBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 12f * ui * (0.5f + motion));
             using var disc = new SKPaint
             {
                 Color = motionColor.WithAlpha((byte)Math.Clamp(40 + motion * 160, 40, 200)),
                 IsAntialias = true,
-                MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 12f * ui * (0.5f + motion))
+                MaskFilter = discBlur
             };
             var (floor, _) = Project3DWorld(east, north, 0, cx, cy, ppm);
             canvas.DrawCircle(floor, zoneRadiusM * ppm * (0.8f + motion * 0.5f), disc);
@@ -905,11 +907,12 @@ public partial class AreaMapView : UserControl
             var (floor, _) = Project3DWorld(wx, wz, 0, cx, cy, ppm);
             float radius = (8f + motion * 28f) * ui;
 
+            using var glowBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 10f * ui);
             using var glow = new SKPaint
             {
                 Color = SKColor.Parse("#f59e0b").WithAlpha((byte)Math.Clamp(30 + motion * 120, 30, 150)),
                 IsAntialias = true,
-                MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 10f * ui)
+                MaskFilter = glowBlur
             };
             canvas.DrawCircle(floor, radius, glow);
 
@@ -940,11 +943,12 @@ public partial class AreaMapView : UserControl
         if (motion < 0.05) return;
 
         float pulse = (20f + motion * 40f) * ui * (0.85f + 0.15f * MathF.Sin(_signalPhase * MathF.PI * 2f));
+        using var auraBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 14f * ui);
         using var aura = new SKPaint
         {
             Color = SKColor.Parse("#00f5d4").WithAlpha((byte)Math.Clamp(40 + motion * 100, 40, 140)),
             IsAntialias = true,
-            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 14f * ui)
+            MaskFilter = auraBlur
         };
         canvas.DrawCircle(you, pulse, aura);
     }
@@ -1099,11 +1103,12 @@ public partial class AreaMapView : UserControl
     private void DrawYou(SKCanvas canvas, SKPoint you)
     {
         float ui = UiScale;
+        using var glowBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 12f);
         using var glow = new SKPaint
         {
             Color = SKColor.Parse("#00f5d4").WithAlpha(90),
             IsAntialias = true,
-            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 12f)
+            MaskFilter = glowBlur
         };
         using var dot = new SKPaint { Color = SKColor.Parse("#00f5d4"), IsAntialias = true };
         using var font = new SKFont(SKTypeface.Default, 13f * ui) { Embolden = true };
@@ -1171,11 +1176,12 @@ public partial class AreaMapView : UserControl
             float nodeRadius = (4f + strength * 6f) * densityScale;
             bool isHighlighted = it.hovered || signal.IsSelected;
 
+            using var shadowBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 10f * densityScale);
             using var shadowPaint = new SKPaint
             {
                 Color = color.WithAlpha(40),
                 IsAntialias = true,
-                MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 10f * densityScale)
+                MaskFilter = shadowBlur
             };
             using var stickPaint = new SKPaint
             {
@@ -1205,13 +1211,14 @@ public partial class AreaMapView : UserControl
 
             if (it.offRange)
             {
+                using var edgeDash = SKPathEffect.CreateDash([4f * densityScale, 3f * densityScale], 0);
                 using var edgeMark = new SKPaint
                 {
                     Color = SKColor.Parse("#f5a623").WithAlpha(200),
                     Style = SKPaintStyle.Stroke,
                     StrokeWidth = 2f * densityScale,
                     IsAntialias = true,
-                    PathEffect = SKPathEffect.CreateDash(new[] { 4f * densityScale, 3f * densityScale }, 0)
+                    PathEffect = edgeDash
                 };
                 canvas.DrawCircle(floor.X, floor.Y, nodeRadius + 5f * densityScale, edgeMark);
             }
@@ -1283,11 +1290,12 @@ public partial class AreaMapView : UserControl
 
     private void DrawSignalPulses(SKCanvas canvas, SKPoint start, SKPoint end, SKColor color, float strength, float scale)
     {
+        using var pulseBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 3f);
         using var pulsePaint = new SKPaint
         {
             Color = SKColors.White.WithAlpha((byte)(80 + strength * 140)),
             IsAntialias = true,
-            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 3f)
+            MaskFilter = pulseBlur
         };
 
         for (int i = 0; i < 5; i++)
@@ -1311,25 +1319,6 @@ public partial class AreaMapView : UserControl
         double excessLoss = Math.Clamp(expectedRssi - rssiDbm, 0, 40);
         float t = (float)Math.Clamp(0.1 + excessLoss / 50.0 + variance / 20.0, 0.08, 0.88);
 
-        using var wallFill = new SKPaint
-        {
-            Color = color.WithAlpha((byte)(35 + intensity * 120)),
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true,
-        };
-        using var wallStroke = new SKPaint
-        {
-            Color = color.WithAlpha((byte)(120 + intensity * 100)),
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = (1.2f + (float)(intensity * 2f)) * ui,
-            IsAntialias = true
-        };
-        using var hotPaint = new SKPaint
-        {
-            Color = color.WithAlpha((byte)(45 + intensity * 105)),
-            IsAntialias = true,
-            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)(8 + intensity * 14) * ui)
-        };
         using var font = new SKFont(SKTypeface.Default, 9f * ui) { Embolden = true };
         using var text = new SKPaint { Color = SKColors.White.WithAlpha(210), IsAntialias = true };
 
@@ -1340,17 +1329,17 @@ public partial class AreaMapView : UserControl
         float ny = dx / len;
 
         // Translucent purple dashed RF attenuation band (never depicts confirmed physical walls).
-        float obstacleDistance = sourceDistanceMeters * t;
         float cx = start.X + dx * t;
         float cy = start.Y + dy * t;
         float span = (float)(10 + intensity * 24) * ui;
+        using var bandDash = SKPathEffect.CreateDash([5f * ui, 4f * ui], 0);
         using var bandPaint = new SKPaint
         {
             Color = SKColor.Parse("#A855F7").WithAlpha((byte)(70 + intensity * 120)),
             Style = SKPaintStyle.Stroke,
             StrokeWidth = 2f * ui,
             IsAntialias = true,
-            PathEffect = SKPathEffect.CreateDash([5f * ui, 4f * ui], 0)
+            PathEffect = bandDash
         };
         using var halo = new SKPaint
         {
@@ -1401,7 +1390,7 @@ public partial class AreaMapView : UserControl
             StrokeWidth = 1,
             IsAntialias = true
         };
-        var rect = new SKRoundRect(new SKRect(x, y, x + w, y + h), 5, 5);
+        using var rect = new SKRoundRect(new SKRect(x, y, x + w, y + h), 5, 5);
         canvas.DrawRoundRect(rect, fill);
         canvas.DrawRoundRect(rect, stroke);
     }
@@ -1420,7 +1409,7 @@ public partial class AreaMapView : UserControl
             ? $" · {_zones.Count} zones"
             : $" · {apShown} APs";
         string loc = _viewModel?.LocationStatus ?? "LOCATION UNCERTAIN";
-        canvas.DrawText($"Range {_viewportMeters:F1}m{viewTag} · {posSource} · 30 FPS render · {frame} · Motion {(_motionConfidence * 100):F0}% · LSTM {(_viewModel?.LstmMotionPct ?? 0):F0}% · CNN {(_viewModel?.CnnActivityPct ?? 0):F0}% · {state} · {loc}",
+        canvas.DrawText($"Range {_viewportMeters:F1}m{viewTag} · {posSource} · 30 FPS render · {frame} · RF Dist {(_motionConfidence * 100):F0}% · LSTM(exp) {(_viewModel?.LstmMotionPct ?? 0):F0}% · CNN(exp) {(_viewModel?.CnnActivityPct ?? 0):F0}% · {state} · {loc}",
             20, h - 18, SKTextAlign.Left, font, paint);
     }
 
@@ -1535,7 +1524,7 @@ public partial class AreaMapView : UserControl
 
         float cx = (float)MapCanvas.ActualWidth / 2f;
         float cy = (float)MapCanvas.ActualHeight / 2f;
-        float ratio = (float)(newV / oldV);
+        float ratio = (float)(oldV / newV);
 
         float ax = (float)anchor.X - cx;
         float ay = (float)anchor.Y - cy;

@@ -66,8 +66,7 @@ public static class WifiOperationsService
 
     public static async Task<WifiProfileEntry?> LoadProfileAsync(string profileName)
     {
-        var escaped = profileName.Replace("\"", "\\\"");
-        var output = await RunAsync("netsh", $"wlan show profile name=\"{escaped}\" key=clear");
+        var output = await RunWithArgsAsync("netsh", ["wlan", "show", "profile", $"name={profileName}", "key=clear"]);
         if (string.IsNullOrWhiteSpace(output)) return null;
 
         var entry = new WifiProfileEntry { Name = profileName };
@@ -113,12 +112,12 @@ public static class WifiOperationsService
     public static async Task<string> ConnectAsync(string ssid, bool secured, string password)
     {
         string xml = BuildProfileXml(ssid, secured, password);
-        string path = Path.Combine(Path.GetTempPath(), $"ss_{Sanitize(ssid)}.xml");
+        string path = Path.Combine(Path.GetTempPath(), $"ss_{Path.GetRandomFileName()}.xml");
         await File.WriteAllTextAsync(path, xml, new UTF8Encoding(false));
         try
         {
-            var add = await RunAsync("netsh", $"wlan add profile filename=\"{path}\" user=current");
-            var connect = await RunAsync("netsh", $"wlan connect name=\"{ssid.Replace("\"", "\\\"")}\" ssid=\"{ssid.Replace("\"", "\\\"")}\"");
+            var add = await RunWithArgsAsync("netsh", ["wlan", "add", "profile", $"filename={path}", "user=current"]);
+            var connect = await RunWithArgsAsync("netsh", ["wlan", "connect", $"name={ssid}", $"ssid={ssid}"]);
             return add + "\r\n" + connect;
         }
         finally
@@ -127,7 +126,7 @@ public static class WifiOperationsService
         }
     }
 
-    public static Task<string> DisconnectAsync() => RunAsync("netsh", "wlan disconnect");
+    public static Task<string> DisconnectAsync() => RunWithArgsAsync("netsh", ["wlan", "disconnect"]);
 
     public static Task<string> RunCommandAsync(string exe, string args) => RunAsync(exe, args);
 
@@ -185,7 +184,21 @@ public static class WifiOperationsService
         return int.TryParse(digits, out var v) ? v : 0;
     }
 
-    public static async Task<string> RunAsync(string exe, string args)
+    public static Task<string> RunWithArgsAsync(string exe, IEnumerable<string> args, int timeoutMs = 15000)
+    {
+        var psi = new ProcessStartInfo(exe)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        return ExecutePsiAsync(psi, timeoutMs);
+    }
+
+    public static Task<string> RunAsync(string exe, string args, int timeoutMs = 15000)
     {
         var psi = new ProcessStartInfo(exe, args)
         {
@@ -195,12 +208,27 @@ public static class WifiOperationsService
             CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8
         };
+        return ExecutePsiAsync(psi, timeoutMs);
+    }
 
+    private static async Task<string> ExecutePsiAsync(ProcessStartInfo psi, int timeoutMs)
+    {
         using var process = new Process { StartInfo = psi };
         process.Start();
-        string stdout = await process.StandardOutput.ReadToEndAsync();
-        string stderr = await process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        using var cts = new CancellationTokenSource(timeoutMs);
+        try
+        {
+            await process.WaitForExitAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            return $"Command timed out after {timeoutMs} ms.";
+        }
+        string stdout = await stdoutTask;
+        string stderr = await stderrTask;
         return string.IsNullOrWhiteSpace(stderr) ? stdout : stdout + "\r\n" + stderr;
     }
 

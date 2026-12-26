@@ -381,62 +381,35 @@ public partial class AreaMapViewModel : ObservableObject
         return false;
     }
 
+    private readonly CancellationTokenSource _loopCts = new();
+
     private async Task RefreshConnectedNetworkLoopAsync()
     {
-        while (true)
+        var ct = _loopCts.Token;
+        while (!ct.IsCancellationRequested)
         {
             try
             {
                 await RefreshConnectedNetworkAsync();
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch { }
 
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            try { await Task.Delay(TimeSpan.FromSeconds(3), ct); }
+            catch (OperationCanceledException) { break; }
         }
     }
 
     private async Task RefreshConnectedNetworkAsync()
     {
-        var psi = new ProcessStartInfo("netsh", "wlan show interfaces")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
+        var info = await WifiOperationsService.GetCurrentConnectionAsync();
+        bool connected = info.IsConnected;
+        string ssid = info.Ssid;
+        string bssid = info.Bssid;
 
-        using var process = new Process { StartInfo = psi };
-        process.Start();
-        string output = await process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync();
-
-        string bssid = string.Empty;
-        string ssid = string.Empty;
-        bool connected = false;
-
-        foreach (var raw in output.Split('\n'))
-        {
-            var line = raw.Trim();
-            if (line.StartsWith("State", StringComparison.OrdinalIgnoreCase) &&
-                line.Contains("connected", StringComparison.OrdinalIgnoreCase))
-                connected = true;
-
-            if (line.StartsWith("SSID", StringComparison.OrdinalIgnoreCase) &&
-                !line.StartsWith("SSID name", StringComparison.OrdinalIgnoreCase) &&
-                !line.StartsWith("BSSID", StringComparison.OrdinalIgnoreCase))
-            {
-                int idx = line.IndexOf(':');
-                if (idx >= 0) ssid = line[(idx + 1)..].Trim();
-            }
-
-            if (line.StartsWith("BSSID", StringComparison.OrdinalIgnoreCase))
-            {
-                int idx = line.IndexOf(':');
-                if (idx >= 0) bssid = line[(idx + 1)..].Trim();
-            }
-        }
-
-        Application.Current.Dispatcher.Invoke(() =>
+        var disp = Application.Current?.Dispatcher;
+        if (disp == null || disp.HasShutdownStarted) return;
+        _ = disp.BeginInvoke(() =>
         {
             if (connected)
             {

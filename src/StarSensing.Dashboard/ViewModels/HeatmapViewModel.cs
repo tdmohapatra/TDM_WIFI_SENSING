@@ -229,7 +229,11 @@ public partial class HeatmapViewModel : ObservableObject
                 MotionPct = z.MotionPct,
                 OccupancyPct = z.OccupancyPct,
                 DistanceMeters = dist,
-                BearingDeg = bearing
+                BearingDeg = bearing,
+                Uncertainty = z.Uncertainty,
+                IsUncertain = z.IsUncertain,
+                StatusLabel = z.StatusLabel,
+                SupportingApCount = z.SupportingApCount
             };
         }
 

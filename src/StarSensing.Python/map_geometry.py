@@ -21,7 +21,10 @@ def stable_hash_bearing(bssid: str) -> float:
 
 
 def rssi_to_distance_m(rssi_dbm: float) -> float:
-    return float(math.pow(10.0, (TX_POWER_DBM - rssi_dbm) / (10.0 * PATH_LOSS_N)))
+    if not math.isfinite(rssi_dbm):
+        return 10.0
+    clamped = max(-120.0, min(0.0, float(rssi_dbm)))
+    return float(math.pow(10.0, (TX_POWER_DBM - clamped) / (10.0 * PATH_LOSS_N)))
 
 
 def polar_to_meters(bearing_deg: float, distance_m: float) -> tuple[float, float]:
@@ -71,6 +74,9 @@ def positions_from_signals(
         bssid = s.get("bssid", "")
         if not bssid:
             continue
-        rssi = s.get("raw_rssi", s.get("smoothed_rssi", -70))
-        rssi_map[bssid] = float(rssi)
+        raw = s.get("raw_rssi")
+        if raw is None:
+            raw = s.get("smoothed_rssi")
+        rssi = -70.0 if raw is None else float(raw)
+        rssi_map[bssid] = rssi
     return build_router_positions(rssi_map, bearings, map_radius_m)

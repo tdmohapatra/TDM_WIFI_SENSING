@@ -93,13 +93,22 @@ class MotionDetector:
                 }
                 self._ap_state[bssid] = st
 
+            if not s.get("is_fresh", True):
+                s["baseline_rssi"] = float(st["baseline"])
+                s["baseline_delta"] = float(smooth - st["baseline"])
+                s["noise_floor_var"] = float(max(self.min_noise_floor_var, st["noise_var"]))
+                s["motion_confidence"] = float(s.get("motion_confidence", 0.0))
+                continue
+
             jump = abs(raw - st["last_raw"])
             max_jump = max(max_jump, jump)
             st["last_raw"] = raw
             st["seen"] = now_s
 
-            # Adapt baseline & noise floor only during quiet intervals so motion never poisons it.
-            if not self._motion_active and var <= self.subtle_variance:
+            # Adapt baseline & noise floor only during quiet, un-attenuated intervals so
+            # persistent obstacle drops (>=4.5 dB) are not silently absorbed into the baseline.
+            raw_delta = abs(smooth - st["baseline"])
+            if not self._motion_active and var <= self.subtle_variance and raw_delta < 4.5:
                 st["baseline"] = 0.92 * st["baseline"] + 0.08 * smooth
                 quiet_var = max(self.min_noise_floor_var, var)
                 st["noise_var"] = 0.92 * st["noise_var"] + 0.08 * quiet_var
@@ -142,7 +151,7 @@ class MotionDetector:
 
         # Fit IsolationForest strictly on calm baseline windows when enough are collected.
         max_var = float(max(s["variance"] for s in processed_signals))
-        if not self._motion_active and max_var <= self.movement_variance:
+        if not self._motion_active and max_var <= self.subtle_variance:
             self.baseline_features.append(features)
             if len(self.baseline_features) > 120:
                 self.baseline_features.pop(0)

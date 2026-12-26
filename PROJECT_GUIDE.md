@@ -2,7 +2,7 @@
 
 > **For AI agents and developers:** Read this file **first** before searching the codebase for any STAR_SENSING task. It maps features → files, data flows, and common change locations.
 
-Last updated: 2026-12-26 (v3.8.1 — Real Ground-Truth Training & Session Recorder + V3.8 Performance Optimization)
+Last updated: 2026-12-26 (v4.1.0 — Unified 7-Group Navigation, 22 Network Intelligence Views, Dynamic A–Z Zones, Safe Config Centralization & Security Remediation)
 
 ---
 
@@ -13,7 +13,7 @@ STAR_SENSING is a **Wi-Fi passive sensing** stack for Windows:
 1. **Engine** (.NET 10) polls Windows Wi-Fi APIs (~50 ms loop; fresh OS scans occur ~0.2–0.5 Hz) with freshness/duplicate tracking.
 2. **Python** (optional, port 5051) runs ML signal processing — motion detection, LSTM/CNN scores, spatial zones, RF disturbances, anomalies.
 3. **SQL Server** stores raw scans, ML features, motion events, zones, RF disturbances, and saved map locations.
-4. **Dashboard** (WPF .NET 10) visualizes live streams and historical replay via the default **Live Sensing Command Center**, **Environment Digital Twin** (2D/3D room editor & overlays), and all **7 original tabs** (`Signal Monitor`, `Heatmap`, `Radar`, `Area Map`, `SolidView`, `Motion`, `Operations`).
+4. **Dashboard** (WPF .NET 10) visualizes live streams, historical replay, and independent Network Intelligence via **7 expandable navigation groups (31 functional entries)**: the **9 original workspaces** (`Live Sensing`, `Signal Monitor`, `Heatmap`, `Radar`, `Area Map`, `SolidView`, `Motion`, `Operations`, `Environment Digital Twin`) plus **22 decoupled Network Intelligence views** (`src/StarSensing.Dashboard/Services/NetworkIntel/`, `ViewModels/NetworkIntelViewModel.cs`, `Views/NetworkIntel/`).
 
 ---
 
@@ -513,5 +513,7 @@ cd src/StarSensing.Python
 - `docs/CONTROL_CENTER_SETUP_WIZARD.md` — v3.7.0 SQL Server Setup Wizard, Python ML Setup, DPAPI security & Diagnostics.
 - `docs/PERFORMANCE_ACCURACY_AUDIT.md` — v3.8.0 verified bottlenecks, fixes & remaining gaps.
 - `docs/PERFORMANCE_BENCHMARKS.md` — v3.8.0 measured Python before/after benchmarks, test results & `NOT VERIFIED` matrix.
-- `docs/MATH_ML_ACCURACY_AUDIT.md` — v3.8.0 formula verification, edge-case guards, `evaluation.py` protocol & RF limits.
+- `docs/MATH_ML_ACCURACY_AUDIT.md` — v3.8.0/v3.8.1 formula verification, edge-case guards, `evaluation.py` protocol & RF limits.
+- `docs/V4_TECHNICAL_AUDIT.md` — v4.0 full 152-file audit report (P0/P1/P2 findings).
+- `docs/V4_UPGRADE_SUMMARY.md` — v4.0 fixes, measured verification results & post-v4.0 roadmap.
 - `TDM_REFERENCE/ARCHITECTURE.md` — early architecture notes; **prefer this file** for current SQL Server layout and file map.

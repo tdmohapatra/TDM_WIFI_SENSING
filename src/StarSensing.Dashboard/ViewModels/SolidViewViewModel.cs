@@ -233,9 +233,10 @@ public partial class SolidViewViewModel : ObservableObject
 
         var sb = new StringBuilder();
         sb.AppendLine("SSID,BSSID,TimestampMs,UtcTime,RSSI_dBm");
+        static string Csv(string v) => "\"" + (v ?? "").Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
         foreach (var s in series)
             foreach (var p in s.Points)
-                sb.AppendLine($"{s.Ssid},{s.Bssid},{p.Ms},{DateTimeOffset.FromUnixTimeMilliseconds(p.Ms):o},{p.Rssi}");
+                sb.AppendLine($"{Csv(s.Ssid)},{Csv(s.Bssid)},{p.Ms},{DateTimeOffset.FromUnixTimeMilliseconds(p.Ms):o},{p.Rssi}");
 
         try
         {

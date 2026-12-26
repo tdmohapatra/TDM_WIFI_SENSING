@@ -35,7 +35,7 @@ public partial class WifiProfileItem : ObservableObject
 
 public partial class NetworkOpsViewModel : ObservableObject
 {
-    private static readonly Regex SafeHostRegex = new(@"^[a-zA-Z0-9.\-:]+$", RegexOptions.Compiled);
+    private static readonly Regex SafeHostRegex = new(@"^[a-zA-Z0-9][a-zA-Z0-9.\-:]*$", RegexOptions.Compiled);
 
     public ObservableCollection<WifiNetworkItem> AvailableNetworks { get; } = new();
     public ObservableCollection<WifiProfileItem> SavedProfiles { get; } = new();
@@ -200,10 +200,7 @@ public partial class NetworkOpsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            if (!SelectedProfile.PasswordLoaded)
-                await ShowProfilePasswordAsync();
-            CommandOutput = await WifiOperationsService.RunCommandAsync("netsh",
-                $"wlan connect name=\"{SelectedProfile.Name.Replace("\"", "\\\"")}\"");
+            CommandOutput = await WifiOperationsService.RunWithArgsAsync("netsh", ["wlan", "connect", $"name={SelectedProfile.Name}"]);
             await Task.Delay(1500);
             await RefreshCurrentConnectionAsync();
             StatusText = $"Connected using profile {SelectedProfile.Name}";
@@ -243,13 +240,17 @@ public partial class NetworkOpsViewModel : ObservableObject
         try
         {
             var info = await WifiOperationsService.GetCurrentConnectionAsync();
-            Application.Current.Dispatcher.Invoke(() =>
+            var disp = Application.Current?.Dispatcher;
+            if (disp != null && !disp.HasShutdownStarted)
             {
-                ConnectedBssid = info.Bssid;
-                CurrentConnection = info.IsConnected && info.Ssid.Length > 0
-                    ? $"Connected: {info.Ssid} ({info.Signal})"
-                    : "Not connected";
-            });
+                _ = disp.BeginInvoke(() =>
+                {
+                    ConnectedBssid = info.Bssid;
+                    CurrentConnection = info.IsConnected && info.Ssid.Length > 0
+                        ? $"Connected: {info.Ssid} ({info.Signal})"
+                        : "Not connected";
+                });
+            }
         }
         catch { CurrentConnection = "Unknown"; }
     }

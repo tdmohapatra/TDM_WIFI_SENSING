@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using StarSensing.Core.Models;
 using StarSensing.Core.Protos;
 using StarSensing.Dashboard.Models;
 using StarSensing.Dashboard.Services;
@@ -98,6 +99,8 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
     private readonly HashSet<string> _seenDisturbanceIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<double> _recentConfidence = new();
     private readonly Dictionary<string, (double X, double Y)> _lastTrailZonePos = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SensingThresholdsConfig _thresholds;
+    private readonly ActivitySequenceTracker _sequenceTracker;
 
     private long _trailSequence;
     private bool _disposed;
@@ -110,6 +113,8 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
     public double[,] SurfaceGrid { get; } = new double[FloorSize, FloorSize];
     public List<LiveApMarker> VisibleAps { get; } = new();
     public List<MotionTrailSample> MotionTrails { get; } = new();
+    public IReadOnlyList<ActivityTransitionArc> ActivityTransitions => _sequenceTracker.ActiveArcs;
+    public double ActivitySequenceExpirationSec => _sequenceTracker.TrailExpirationSeconds;
 
     public ObservableCollection<SpatialBlockZone> ActiveZones { get; } = new();
     public ObservableCollection<RfDisturbanceMsg> ActiveDisturbances { get; } = new();
@@ -154,6 +159,7 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showAps = true;
     [ObservableProperty] private bool _showZones = true;
     [ObservableProperty] private bool _showTrails = true;
+    [ObservableProperty] private bool _showActivitySequence = true;
     [ObservableProperty] private bool _showDisturbances = true;
     [ObservableProperty] private double _viewportMeters = DefaultViewportMeters;
     [ObservableProperty] private double _confidenceThreshold = 0.05;
@@ -189,6 +195,7 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _activityClassification = "NO DATA";
     [ObservableProperty] private string _confidenceTrend = "—";
     [ObservableProperty] private string _detectionStatus = "WAITING FOR DATA";
+    [ObservableProperty] private string _confidenceModeLabel = "Measured RF (rule)";
     [ObservableProperty] private bool _motionActive;
 
     // ── Group 2: Spatial Activity ──
@@ -205,6 +212,10 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _cnnScoreText = "N/A";
     [ObservableProperty] private string _stabilityIndexText = "N/A";
     [ObservableProperty] private string _modelHealthText = "MODEL UNAVAILABLE";
+    [ObservableProperty] private string _modelHealthLstm = "Unavailable";
+    [ObservableProperty] private string _modelHealthCnn = "Unavailable";
+    [ObservableProperty] private string _modelHealthSpatial = "Unavailable";
+    [ObservableProperty] private string _modelHealthMotionMl = "Unavailable";
     [ObservableProperty] private string _modelVersionText = "N/A";
 
     // ── Group 4: RF Disturbances ──
@@ -250,6 +261,14 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
         _sensingData = sensingData;
         _timeRange = timeRange;
         _timeline = timeline;
+        _thresholds = SensingThresholdsConfig.Load();
+        _sequenceTracker = new ActivitySequenceTracker(
+            minActivityIncreasePct: _thresholds.MinActivityIncreasePct,
+            minIndependentAps: _thresholds.MinIndependentAps,
+            minWindowSeconds: _thresholds.MinWindowSec,
+            maxWindowSeconds: _thresholds.MaxWindowSec,
+            maxVisibleTransitions: _thresholds.MaxVisibleTransitions,
+            trailExpirationSeconds: _thresholds.TrailExpirationSec);
 
         NorthOffsetDeg = _bearingStore.NorthOffsetDeg;
         CompassStatusText = _compass.StatusText;
@@ -289,6 +308,7 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
     partial void OnShowApsChanged(bool value) => SceneUpdated?.Invoke();
     partial void OnShowZonesChanged(bool value) => SceneUpdated?.Invoke();
     partial void OnShowTrailsChanged(bool value) => SceneUpdated?.Invoke();
+    partial void OnShowActivitySequenceChanged(bool value) => SceneUpdated?.Invoke();
     partial void OnShowDisturbancesChanged(bool value) => SceneUpdated?.Invoke();
     partial void OnConfidenceThresholdChanged(double value) => SceneUpdated?.Invoke();
 
@@ -380,6 +400,7 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
             if (MotionTrails[i].Age > maxAge)
                 MotionTrails.RemoveAt(i);
         }
+        _sequenceTracker.Prune(DateTimeOffset.UtcNow);
     }
 
     private void OnTimeRangeChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -398,6 +419,7 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
         }
         else
         {
+            _sequenceTracker.Clear();
             ProvenanceBanner = $"HISTORICAL REPLAY ({_timeRange.RangeMinutes}m WINDOW)";
             TimelineHintText = "Loading SQL history... Use Reload SQL if database started recently.";
             _ = LoadHistoricalEventsAsync();
@@ -448,9 +470,16 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
 
             if (!connected)
             {
+                _sequenceTracker.Clear();
+                MotionConfidencePct = 0;
+                MotionConfidenceText = "NO DATA";
+                ActivityClassification = "NO DATA";
                 MlSourceText = "OFFLINE";
                 IsPythonActive = false;
+                LstmScoreText = "N/A";
+                CnnScoreText = "N/A";
                 ModelHealthText = "MODEL UNAVAILABLE";
+                UpdateStructuredModelHealth("", isPythonActive: false);
                 if (_lastEnvUtc == null)
                     DetectionStatus = "ENGINE DISCONNECTED";
             }
@@ -586,6 +615,30 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
 
             if (item.MotionPct >= 12.0)
                 RecordTrail(item.ZoneId, item.NormalizedX, item.NormalizedY, (float)z.MotionConfidence, false, true, item.IsUncertain, item.Name);
+
+            var seqArc = _sequenceTracker.RecordObservation(
+                item.ZoneId,
+                item.Name,
+                item.NormalizedX,
+                item.NormalizedY,
+                item.MotionPct,
+                item.SupportingApCount,
+                isFresh: state.FreshApCount > 0,
+                isUncertain: item.IsUncertain,
+                timestampUtc: _lastEnvUtc.Value);
+            if (seqArc != null)
+            {
+                AddTimelineEvent(new LiveTimelineEvent
+                {
+                    Timestamp = seqArc.TimestampUtc,
+                    Kind = LiveTimelineEventKind.Zone,
+                    Category = "SEQUENCE",
+                    Message = $"{seqArc.Label}: {seqArc.FromZoneName} → {seqArc.ToZoneName} (+{seqArc.DeltaPct:F0} pts, {seqArc.SupportingAps} APs)",
+                    ColorHex = seqArc.IsUncertain ? "#EAB308" : "#00F0D0",
+                    ZoneId = seqArc.ToZoneId,
+                    Confidence = Math.Clamp(seqArc.DeltaPct / 100.0, 0.1, 1.0)
+                });
+            }
         }
         ActiveZoneCount = ActiveZones.Count;
         var topZone = ActiveZones.OrderByDescending(z => z.MotionPct).FirstOrDefault();
@@ -599,6 +652,13 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
         // Group 3: ML Inference
         string src = string.IsNullOrWhiteSpace(state.Source) ? "Unknown" : state.Source;
         IsPythonActive = string.Equals(src, "Python", StringComparison.OrdinalIgnoreCase);
+        string mh = state.ModelHealth ?? "";
+        bool mlEnsembleActive = IsPythonActive && mh.Contains("ml=ensemble-active", StringComparison.OrdinalIgnoreCase);
+        ConfidenceModeLabel = !IsPythonActive
+            ? "Measured RF (C# rule fallback)"
+            : mlEnsembleActive
+                ? "Validated ML ensemble active"
+                : "Measured RF (ML exp. only)";
         MlSourceText = IsPythonActive ? "Python ML (:5051)" : "C# Fallback Rule";
         LstmScoreText = IsPythonActive ? $"{state.LstmMotionConfidence * 100:F0}%" : "N/A";
         CnnScoreText = IsPythonActive ? $"{state.CnnActivityScore * 100:F0}%" : "N/A";
@@ -606,6 +666,7 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
         ModelHealthText = string.IsNullOrWhiteSpace(state.ModelHealth)
             ? (IsPythonActive ? "OK" : "MODEL UNAVAILABLE")
             : state.ModelHealth;
+        UpdateStructuredModelHealth(ModelHealthText, IsPythonActive);
         ModelVersionText = string.IsNullOrWhiteSpace(state.ModelVersion) ? "N/A" : state.ModelVersion;
 
         if (_lastSource != null && !string.Equals(_lastSource, src, StringComparison.OrdinalIgnoreCase))
@@ -723,6 +784,7 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
             CnnScoreText = frame.CnnActivityScore > 0 ? $"{frame.CnnActivityScore * 100:F0}%" : "N/A";
             StabilityIndexText = $"{frame.StabilityIndex * 100:F0}%";
             ModelHealthText = string.IsNullOrWhiteSpace(frame.ModelHealth) ? "N/A" : frame.ModelHealth;
+            UpdateStructuredModelHealth(ModelHealthText, IsPythonActive);
             ModelVersionText = string.IsNullOrWhiteSpace(frame.ModelVersion) ? "N/A" : frame.ModelVersion;
             EffectiveRateText = frame.EffectiveSampleRateHz > 0 ? $"{frame.EffectiveSampleRateHz:F2} Hz" : "N/A";
             FreshCachedText = $"{frame.FreshApCount} fresh / {frame.DuplicateApCount} cached";
@@ -1004,6 +1066,49 @@ public sealed partial class LiveSensingViewModel : ObservableObject, IDisposable
         double bearing = BearingStoreService.NormalizeDeg(Math.Atan2(east, north) * 180.0 / Math.PI);
         return (dist, bearing);
     }
+
+    private void UpdateStructuredModelHealth(string raw, bool isPythonActive)
+    {
+        if (!isPythonActive)
+        {
+            ModelHealthLstm = "Offline";
+            ModelHealthCnn = "Offline";
+            ModelHealthSpatial = "C# Fallback";
+            ModelHealthMotionMl = "C# Fallback";
+            return;
+        }
+
+        var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in (raw ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int eq = part.IndexOf('=');
+            if (eq > 0 && eq < part.Length - 1)
+                kv[part[..eq].Trim()] = part[(eq + 1)..].Trim();
+        }
+
+        ModelHealthLstm = FormatModelTag(kv.GetValueOrDefault("lstm"), experimental: true);
+        ModelHealthCnn = FormatModelTag(kv.GetValueOrDefault("cnn"), experimental: true);
+        ModelHealthSpatial = kv.GetValueOrDefault("zone") switch
+        {
+            "spatial-cluster" => "Cluster-Based",
+            string s when s.Contains("keras", StringComparison.OrdinalIgnoreCase) => "ML Zone Model",
+            string s when !string.IsNullOrWhiteSpace(s) => s,
+            _ => "Cluster-Based"
+        };
+        ModelHealthMotionMl = kv.GetValueOrDefault("ml") switch
+        {
+            "ensemble-active" => "Ensemble Active",
+            "experimental-only" => "Experimental Only",
+            _ => "Experimental Only"
+        };
+    }
+
+    private static string FormatModelTag(string? raw, bool experimental) => raw?.ToLowerInvariant() switch
+    {
+        "keras" => experimental ? "Keras (Experimental)" : "Keras",
+        "fallback" or "unavailable" or "missing" or null or "" => "Unavailable",
+        _ => raw
+    };
 
     private static string FormatClassification(EnvironmentClass cls) => cls switch
     {

@@ -1,0 +1,38 @@
+<UserControl x:Class="StarSensing.Dashboard.Views.NetworkIntel.NetworkTelemetryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ScottPlot="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
+             Background="{StaticResource BgBrush}">
+    <Grid Margin="14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Run Probe Now" Command="{Binding RunProbeNowCommand}" Style="{StaticResource AccentButton}"/>
+            <StackPanel>
+                <TextBlock x:Name="HeaderText" Text="INTERNET STABILITY" FontSize="17" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}"/>
+                <TextBlock x:Name="SubText" Text="Real ICMP gateway/internet probes, jitter, packet loss &amp; DNS telemetry (independent of RF engine)" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+            </StackPanel>
+        </DockPanel>
+
+        <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,-8,8">
+            <Border Style="{StaticResource KpiCard}"><StackPanel><TextBlock Text="HEALTH" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding HealthScoreText}" FontSize="22" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{Binding HealthColorHex}"/></StackPanel></Border>
+            <Border Style="{StaticResource KpiCard}"><StackPanel><TextBlock Text="GATEWAY" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding GatewayLatencyText}" FontSize="19" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}"/></StackPanel></Border>
+            <Border Style="{StaticResource KpiCard}"><StackPanel><TextBlock Text="INTERNET" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding InternetLatencyText}" FontSize="19" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource ElectricBlueBrush}"/></StackPanel></Border>
+            <Border Style="{StaticResource KpiCard}"><StackPanel><TextBlock Text="PACKET LOSS" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding PacketLossText}" FontSize="19" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MotionOrangeBrush}"/></StackPanel></Border>
+            <Border Style="{StaticResource KpiCard}"><StackPanel><TextBlock Text="JITTER" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding JitterText}" FontSize="19" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource DisturbancePurpleBrush}"/></StackPanel></Border>
+        </UniformGrid>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="8" Margin="0,0,0,8">
+            <ScottPlot:WpfPlot x:Name="PrimaryPlot"/>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource CardBorder}" Padding="8">
+            <ScottPlot:WpfPlot x:Name="SecondaryPlot"/>
+        </Border>
+    </Grid>
+</UserControl>

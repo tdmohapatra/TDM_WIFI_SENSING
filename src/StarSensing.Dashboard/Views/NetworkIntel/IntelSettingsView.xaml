@@ -1,0 +1,81 @@
+<UserControl x:Class="StarSensing.Dashboard.Views.NetworkIntel.IntelSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BgBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="14,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                <TextBlock x:Name="TitleText" Text="MONITORING SETTINGS" FontSize="17" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}"/>
+                <TextBlock Text="{Binding StatusMessage}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+            </StackPanel>
+
+            <StackPanel Grid.Row="1">
+                <!-- Monitoring Settings -->
+                <Border x:Name="MonitoringPanel" Style="{StaticResource CardBorder}" Padding="16" MaxWidth="680" HorizontalAlignment="Left">
+                    <StackPanel>
+                        <CheckBox Content="Enable independent background network probing" IsChecked="{Binding MonitoringEnabled, Mode=TwoWay}" Margin="0,0,0,12"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/></Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Probe Interval (s, 3–300)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding ProbeIntervalSeconds, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                            <TextBlock Grid.Row="1" Text="Probe Timeout (ms)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ProbeTimeoutMs, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                            <TextBlock Grid.Row="2" Text="Internet Ping Target" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding InternetPingTarget, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                            <TextBlock Grid.Row="3" Text="DNS Test Hostname" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding DnsTestHostname, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                            <TextBlock Grid.Row="4" Text="Gateway Override (optional)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding GatewayOverrideIp, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                            <TextBlock Grid.Row="5" Text="Dead-Zone Threshold (dBm)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding DeadZoneThresholdDbm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                            <TextBlock Grid.Row="6" Text="JSON Retention (days)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding RetentionDays, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                        </Grid>
+                        <Button Content="Save Monitoring Settings" Command="{Binding SaveSettingsCommand}" Style="{StaticResource SuccessButton}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Alert Configuration -->
+                <Border x:Name="AlertCfgPanel" Style="{StaticResource CardBorder}" Padding="14" Visibility="Collapsed">
+                    <StackPanel>
+                        <DataGrid ItemsSource="{Binding AlertRules}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  Background="#0A101E" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0"
+                                  RowBackground="#0E1525" AlternatingRowBackground="#111A2E">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="Enabled" Binding="{Binding Enabled, Mode=TwoWay}" Width="70"/>
+                                <DataGridTextColumn Header="Rule" Binding="{Binding Name}" IsReadOnly="True" Width="210"/>
+                                <DataGridTextColumn Header="Threshold" Binding="{Binding Threshold, Mode=TwoWay}" Width="90"/>
+                                <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" IsReadOnly="True" Width="60"/>
+                                <DataGridTextColumn Header="Severity" Binding="{Binding Severity, Mode=TwoWay}" Width="95"/>
+                                <DataGridTextColumn Header="Cooldown (s)" Binding="{Binding CooldownSeconds, Mode=TwoWay}" Width="105"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Button Content="Save Alert Rules" Command="{Binding SaveSettingsCommand}" Style="{StaticResource SuccessButton}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Data Management -->
+                <Border x:Name="DataMgmtPanel" Style="{StaticResource CardBorder}" Padding="16" MaxWidth="720" HorizontalAlignment="Left" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="NETWORK INTELLIGENCE LOCAL STORAGE (Decoupled from SQL Server)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding StorageDirText}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="{Binding DataStatsText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,14"/>
+                        <WrapPanel>
+                            <Button Content="Export All JSON" Click="OnExportAllJsonClick" Style="{StaticResource AccentButton}" Margin="0,0,8,6"/>
+                            <Button Content="Purge Old Samples" Command="{Binding PurgeOldRecordsCommand}" Margin="0,0,8,6"/>
+                            <Button Content="Clear Alert History" Command="{Binding ClearAlertHistoryCommand}" Style="{StaticResource DangerButton}" Margin="0,0,0,6"/>
+                        </WrapPanel>
+                        <TextBlock Text="Note: Purging here only affects Network Intelligence JSON files under %LOCALAPPDATA%. StarSensing SQL tables and Labeled_Sessions are never modified."
+                                   FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

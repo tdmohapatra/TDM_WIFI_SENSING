@@ -11,6 +11,7 @@ public sealed class BearingStoreService
     private static string ConnectionString => DashboardConfig.ConnectionString;
 
     private readonly Dictionary<string, (double Deg, string Source)> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _cacheLock = new();
     private double _northOffsetDeg;
     private bool _initialized;
 
@@ -50,7 +51,8 @@ public sealed class BearingStoreService
 
     public async Task ReloadAsync()
     {
-        _cache.Clear();
+        var fresh = new Dictionary<string, (double Deg, string Source)>(StringComparer.OrdinalIgnoreCase);
+        double northOffset = 0;
         await using var conn = new SqlConnection(ConnectionString);
         await conn.OpenAsync();
 
@@ -59,14 +61,21 @@ public sealed class BearingStoreService
             cmd.CommandText = "SELECT Bssid, BearingDeg, Source FROM dbo.RouterBearings;";
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync())
-                _cache[r.GetString(0)] = (r.GetDouble(1), r.GetString(2));
+                fresh[r.GetString(0)] = (r.GetDouble(1), r.GetString(2));
         }
 
         await using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = "SELECT SettingValue FROM dbo.MapSettings WHERE SettingKey = N'NorthOffsetDeg';";
             var val = await cmd.ExecuteScalarAsync();
-            _northOffsetDeg = val is double d ? d : 0;
+            northOffset = val is double d ? d : 0;
+        }
+
+        lock (_cacheLock)
+        {
+            _cache.Clear();
+            foreach (var kv in fresh) _cache[kv.Key] = kv.Value;
+            _northOffsetDeg = northOffset;
         }
 
         BearingsChanged?.Invoke();
@@ -74,18 +83,24 @@ public sealed class BearingStoreService
 
     public double GetBearing(string bssid, double fallbackDeg)
     {
-        if (_cache.TryGetValue(bssid, out var entry))
-            return NormalizeDeg(entry.Deg);
+        lock (_cacheLock)
+        {
+            if (_cache.TryGetValue(bssid, out var entry))
+                return NormalizeDeg(entry.Deg);
+        }
         return NormalizeDeg(fallbackDeg);
     }
 
     public bool TryGetBearing(string bssid, out double deg, out string source)
     {
-        if (_cache.TryGetValue(bssid, out var entry))
+        lock (_cacheLock)
         {
-            deg = NormalizeDeg(entry.Deg);
-            source = entry.Source;
-            return true;
+            if (_cache.TryGetValue(bssid, out var entry))
+            {
+                deg = NormalizeDeg(entry.Deg);
+                source = entry.Source;
+                return true;
+            }
         }
 
         deg = 0;
@@ -95,13 +110,14 @@ public sealed class BearingStoreService
 
     public IReadOnlyDictionary<string, double> GetAllBearings()
     {
-        return _cache.ToDictionary(kv => kv.Key, kv => NormalizeDeg(kv.Value.Deg), StringComparer.OrdinalIgnoreCase);
+        lock (_cacheLock)
+            return _cache.ToDictionary(kv => kv.Key, kv => NormalizeDeg(kv.Value.Deg), StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task SetBearingAsync(string bssid, double bearingDeg, string source = "manual")
     {
         bearingDeg = NormalizeDeg(bearingDeg);
-        _cache[bssid] = (bearingDeg, source);
+        lock (_cacheLock) _cache[bssid] = (bearingDeg, source);
 
         await using var conn = new SqlConnection(ConnectionString);
         await conn.OpenAsync();

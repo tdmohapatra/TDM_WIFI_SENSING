@@ -80,14 +80,14 @@
                     <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,-6,10">
                         <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,0">
                             <StackPanel>
-                                <TextBlock Text="LSTM" FontSize="9" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBlock Text="LSTM (exp)" FontSize="9" Foreground="{StaticResource TextMutedBrush}"/>
                                 <TextBlock Text="{Binding LstmMotionConfidence, StringFormat={}{0:F0}%}" FontSize="16" FontWeight="Bold"
                                            FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource DisturbancePurpleBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,0">
                             <StackPanel>
-                                <TextBlock Text="CNN" FontSize="9" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBlock Text="CNN (exp)" FontSize="9" Foreground="{StaticResource TextMutedBrush}"/>
                                 <TextBlock Text="{Binding CnnActivityScore, StringFormat={}{0:F0}%}" FontSize="16" FontWeight="Bold"
                                            FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessGreenBrush}"/>
                             </StackPanel>

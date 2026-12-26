@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
 using StarSensing.Core.Interfaces;
 using StarSensing.Engine.Services;
 using StarSensing.Engine.Workers;
@@ -13,10 +11,8 @@ public class Program
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        builder.WebHost.ConfigureKestrel(options =>
-        {
-            options.ListenAnyIP(5050, o => o.Protocols = HttpProtocols.Http2);
-        });
+        // Endpoint URL & HTTP/2 protocol are configured in appsettings.json (Kestrel:Endpoints:gRPC → http://localhost:5050).
+        // Avoid adding a duplicate ListenLocalhost(5050) binding that throws SocketException 10048.
 
         builder.Services.AddGrpc();
 

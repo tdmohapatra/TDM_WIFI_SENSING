@@ -1,0 +1,210 @@
+<UserControl x:Class="StarSensing.Dashboard.Views.NetworkIntel.HowItWorksView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
+             Background="{StaticResource BgBrush}">
+    <UserControl.Resources>
+        <Style x:Key="TheoryCard" TargetType="Border" BasedOn="{StaticResource CardBorder}">
+            <Setter Property="Padding" Value="16,14"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="FormulaBox" TargetType="Border">
+            <Setter Property="Background" Value="#0A101E"/>
+            <Setter Property="BorderBrush" Value="#223152"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,6,0,6"/>
+        </Style>
+        <Style x:Key="FormulaTxt" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="BodyTxt" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="LineHeight" Value="19"/>
+        </Style>
+        <Style x:Key="SecTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="16,14,16,24" MaxWidth="1360">
+
+            <!-- ═══ Hero Header ═══ -->
+            <Border Style="{StaticResource TheoryCard}" BorderBrush="#1C4E52" Padding="20,16">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Background="#0C3D3D" BorderBrush="{StaticResource NeonCyanBrush}"
+                            BorderThickness="1" CornerRadius="14" Padding="12,5" VerticalAlignment="Center">
+                        <TextBlock Text="v4.1.0 · SCIENTIFIC REFERENCE" FontSize="10.5" FontWeight="Bold"
+                                   FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="HOW STAR_SENSING WORKS — THEORY, FORMULAS &amp; ARCHITECTURE"
+                                   FontSize="19" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}"/>
+                        <TextBlock Text="Interactive visual guide to passive Wi-Fi RF sensing, signal processing math, spatial clustering, network intelligence, and honest physical limits."
+                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ═══ 1. Live Animated Architecture Pipeline Diagram ═══ -->
+            <Border Style="{StaticResource TheoryCard}">
+                <StackPanel>
+                    <TextBlock Text="1 · END-TO-END ARCHITECTURE &amp; DATA FLOW" Style="{StaticResource SecTitle}"/>
+                    <TextBlock Style="{StaticResource BodyTxt}" Margin="0,0,0,8"
+                               Text="One shared Wi-Fi scanner feeds RF sensing (Engine → optional Python ML → SQL Server), while an independent Network Probe monitors ICMP/DNS/netsh health without blocking RF sensing. Rendering runs at ~30 FPS even though real commodity OS Wi-Fi scans arrive at ~0.2–0.5 Hz."/>
+                    <Border Background="#070B14" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Height="210">
+                        <skia:SKElement x:Name="PipelineCanvas" PaintSurface="OnPaintPipeline"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ═══ 2. Interactive Path-Loss & Compass Geometry ═══ -->
+            <Border Style="{StaticResource TheoryCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.15*"/>
+                        <ColumnDefinition Width="1*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                        <TextBlock Text="2 · LOG-DISTANCE PATH-LOSS &amp; COMPASS POLAR GEOMETRY" Style="{StaticResource SecTitle}"/>
+                        <TextBlock Style="{StaticResource BodyTxt}"
+                                   Text="Estimated AP distance derives from live RSSI attenuation relative to reference power P₀ = -40 dBm at 1 m. Compass convention: 0° = North, 90° = East (clockwise)."/>
+                        <Border Style="{StaticResource FormulaBox}">
+                            <TextBlock Style="{StaticResource FormulaTxt}"
+                                       Text="d = 10 ^ ((P₀ − RSSI) / (10 · n))     where P₀ = −40 dBm,  n ∈ [2.0, 4.0]&#x0a;East  = d · sin(θ)      North = d · cos(θ)      (θ in radians from North)"/>
+                        </Border>
+
+                        <!-- Interactive Sliders -->
+                        <Grid Margin="0,8,0,4">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="75"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="30"/><RowDefinition Height="30"/></Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Test RSSI (dBm)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <Slider Grid.Row="0" Grid.Column="1" x:Name="RssiSlider" Minimum="-95" Maximum="-30" Value="-65" ValueChanged="OnCalcChanged" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" x:Name="RssiValText" Text="-65 dBm" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                            <TextBlock Grid.Row="1" Text="Path-Loss Exp (n)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <Slider Grid.Row="1" Grid.Column="1" x:Name="ExpSlider" Minimum="2.0" Maximum="4.0" Value="2.7" TickFrequency="0.1" ValueChanged="OnCalcChanged" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" x:Name="ExpValText" Text="2.7" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource ElectricBlueBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                            <TextBlock Grid.Row="2" Text="Bearing θ (deg)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <Slider Grid.Row="2" Grid.Column="1" x:Name="BearingSlider" Minimum="0" Maximum="359" Value="45" ValueChanged="OnCalcChanged" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" x:Name="BearingValText" Text="45°" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource WarningAmberBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <Border Background="#0C1829" BorderBrush="#1E3A5F" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,6,0,0">
+                            <TextBlock x:Name="CalcResultText" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                       Foreground="{StaticResource SuccessGreenBrush}"
+                                       Text="Est. Distance ≈ 8.4 m  ·  East = +5.9 m  ·  North = +5.9 m  (ESTIMATED — not exact)"/>
+                        </Border>
+                        <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Bearing priority: Manual RouterBearings → Saved Location → Deterministic FNV-1a Hash Fallback (never random)."/>
+                    </StackPanel>
+
+                    <Border Grid.Column="1" Background="#070B14" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" MinHeight="250">
+                        <skia:SKElement x:Name="PathLossCanvas" PaintSurface="OnPaintPathLoss"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- ═══ 3. Signal Processing, Freshness & Motion Math ═══ -->
+            <Border Style="{StaticResource TheoryCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="3 · DSP, FRESHNESS &amp; MOTION DETECTION" Style="{StaticResource SecTitle}"/>
+                        <Border Style="{StaticResource FormulaBox}">
+                            <TextBlock Style="{StaticResource FormulaTxt}"
+                                       Text="f_s = 1 / mean(Δt_fresh)    (cached duplicates NEVER enter window)&#x0a;f_Nyquist = f_s / 2         (FFT disabled unless f_Nyquist &gt; 0.5 Hz)&#x0a;σ² = (1/N) · Σ (xᵢ − μ)²    (temporal RSSI variance, dBm²)&#x0a;H  = −Σ pᵢ · log₂(pᵢ)       (Shannon entropy of binned RSSI)&#x0a;r  = Σ(xᵢ−x̄)(yᵢ−ȳ) / √[Σ(xᵢ−x̄)² · Σ(yᵢ−ȳ)²]   (Pearson corr)"/>
+                        </Border>
+                        <TextBlock Style="{StaticResource BodyTxt}"
+                                   Text="• 2nd-order Butterworth low-pass smoothing suppresses high-frequency spikes when sufficient samples exist.&#x0a;• Hysteresis state machine avoids flickering: Enter active ≥ 0.45 for 2 consecutive batches; Exit ≤ 0.25 for 3 batches.&#x0a;• Rule-based RF disturbance is operational by default (motion.use_ml_models = false). Legacy LSTM/CNN remain visible separately as experimental predictions until validated on real dbo.Labeled_Sessions."/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <TextBlock Text="4 · DYNAMIC A–Z ZONES &amp; ATTENUATION" Style="{StaticResource SecTitle}"/>
+                        <Border Style="{StaticResource FormulaBox}">
+                            <TextBlock Style="{StaticResource FormulaTxt}"
+                                       Text="k = clamp(⌊N_AP / min_aps⌋, 1, max_zones=26)   [hysteresis: 3 batches]&#x0a;X = [3x, 3y, 0.4·σ²_norm, 0.3·H_norm]            [K-Means features]&#x0a;Cᵢⱼ = 0.65·(‖cᵢ − cⱼ‖ / √2) + 0.35·(1 − J(Aᵢ, Aⱼ))  [Hungarian ≤ 0.72]&#x0a;Activity Arc: Δ ≥ 10 pts, ≥ 2 APs, 5–30 s window, max 5, 60 s TTL&#x0a;Attenuation:  ΔRSSI ≤ −4.5 dB sustained ≥ 20 s  → POSSIBLE REGION"/>
+                        </Border>
+                        <TextBlock Style="{StaticResource BodyTxt}"
+                                   Text="• Hungarian assignment (scipy.optimize.linear_sum_assignment) preserves Zone A–Z identities in-session with a 6-batch retirement grace window. Historical replay reads stored SQL Zone_State IDs directly.&#x0a;• Activity arcs are labeled POSSIBLE RF ACTIVITY TRANSITION (never confirmed human paths). Attenuation suggestions require manual confirmation as unconfirmed suspected obstacles."/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ═══ 4. Network Health Score, Interference & CSI Roadmap ═══ -->
+            <Border Style="{StaticResource TheoryCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="5 · NETWORK HEALTH SCORE &amp; CHANNEL ADVISOR" Style="{StaticResource SecTitle}"/>
+                        <Border Style="{StaticResource FormulaBox}">
+                            <TextBlock Style="{StaticResource FormulaTxt}"
+                                       Text="Health = clamp(100 − P_RSSI − P_GW − P_Inet − 0.4·Loss% − P_DNS, 0, 100)&#x0a;2.4 GHz Overlap Weight = ((5 − |ch − ch_ap|) / 5) · 0.7   (|Δch| &lt; 5)&#x0a;Interference Score = clamp(18 · Σ [sig_weight · overlap_weight], 0, 100)"/>
+                        </Border>
+                        <TextBlock Style="{StaticResource BodyTxt}"
+                                   Text="Evaluates real ICMP gateway/internet probes, DNS lookups, and netsh link speed completely independently of Engine/Python/SQL. Recommends least-congested non-overlapping 2.4 GHz channels (1, 6, 11) and 5 GHz channels (36–165)."/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <TextBlock Text="6 · SCIENTIFIC LIMITS &amp; ESP32-S3 CSI ROADMAP" Style="{StaticResource SecTitle}"/>
+                        <Border Style="{StaticResource FormulaBox}">
+                            <TextBlock Style="{StaticResource FormulaTxt}"
+                                       Text="CSI Subcarrier Amplitude:  |Hₖ| = √(Iₖ² + Qₖ²)&#x0a;CSI Subcarrier Phase:      φₖ  = atan2(Qₖ, Iₖ)   [csi.enabled = false]"/>
+                        </Border>
+                        <TextBlock Style="{StaticResource BodyTxt}"
+                                   Text="Standard single-laptop Windows RSSI (~0.2–0.5 Hz) CANNOT deliver verified human coordinates, breathing detection, wall/material reconstruction, or guaranteed trajectory tracking. Optional future ESP32-S3 CSI contracts (schema v1.0, 20–100 Hz experimental target) are strictly isolated from RSSI-trained models."/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ═══ Creator Signature Seal ═══ -->
+            <Border Style="{StaticResource TheoryCard}" BorderBrush="#1C4E52" Background="#0A1120" Padding="24,18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                        <TextBlock Text="CREATOR &amp; ARCHITECT SIGNATURE" FontSize="9.5" FontWeight="Bold"
+                                   FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4"/>
+                        <Border Background="#070B14" BorderBrush="#223152" BorderThickness="1" CornerRadius="8" Width="320" Height="82">
+                            <skia:SKElement x:Name="SignatureCanvas" PaintSurface="OnPaintSignature"/>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="TD MOHAPATRA" FontSize="22" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}"/>
+                        <TextBlock Text="RF Sensing Systems · .NET 10 WPF · Python ML · Network Intelligence"
+                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,6"/>
+                        <TextBlock Text="github.com/tdmohapatra/TDM_WIFI_SENSING"
+                                   FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource ElectricBlueBrush}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock Text="STAR_SENSING" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right"/>
+                        <TextBlock Text="Version 4.1.0" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource NeonCyanBrush}" HorizontalAlignment="Right" Margin="0,2,0,2"/>
+                        <TextBlock Text="© 2026 TD MOHAPATRA" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

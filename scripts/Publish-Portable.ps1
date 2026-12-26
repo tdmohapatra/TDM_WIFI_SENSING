@@ -23,28 +23,59 @@ $PyOut = Join-Path $OutRoot "Python"
 if (Test-Path $OutRoot) { Remove-Item -Recurse -Force $OutRoot }
 New-Item -ItemType Directory -Force -Path $EngOut, $DashOut, $PyOut | Out-Null
 
+$gitSha = "unknown"
+$gitDirty = $false
+try {
+    $shaOut = (git -C $Root rev-parse --short HEAD 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $shaOut) { $gitSha = $shaOut.Trim() }
+    $statusOut = (git -C $Root status --porcelain 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $statusOut) { $gitDirty = $true }
+} catch { }
+$sourceRev = if ($gitDirty) { "$gitSha-dirty" } else { $gitSha }
+Write-Host "Build provenance: SourceRevisionId=$sourceRev (dirty=$gitDirty)" -ForegroundColor Cyan
+
 Write-Host "Publishing StarSensing.Engine ($Runtime, self-contained)..." -ForegroundColor Cyan
 dotnet publish (Join-Path $Root "src\StarSensing.Engine\StarSensing.Engine.csproj") `
-    -c $Configuration -r $Runtime --self-contained true -o $EngOut --nologo
+    -c $Configuration -r $Runtime --self-contained true -p:DebugType=none -p:DebugSymbols=false -p:SourceRevisionId=$sourceRev -o $EngOut --nologo
 if ($LASTEXITCODE -ne 0) { throw "Engine publish failed with exit code $LASTEXITCODE" }
 
 Write-Host "Publishing StarSensing.Dashboard ($Runtime, self-contained)..." -ForegroundColor Cyan
 dotnet publish (Join-Path $Root "src\StarSensing.Dashboard\StarSensing.Dashboard.csproj") `
-    -c $Configuration -r $Runtime --self-contained true -o $DashOut --nologo
+    -c $Configuration -r $Runtime --self-contained true -p:DebugType=none -p:DebugSymbols=false -p:SourceRevisionId=$sourceRev -o $DashOut --nologo
 if ($LASTEXITCODE -ne 0) { throw "Dashboard publish failed with exit code $LASTEXITCODE" }
 
 Write-Host "Publishing StarSensing.Launcher ($Runtime, self-contained)..." -ForegroundColor Cyan
 dotnet publish (Join-Path $Root "src\StarSensing.Launcher\StarSensing.Launcher.csproj") `
-    -c $Configuration -r $Runtime --self-contained true -o $OutRoot --nologo
+    -c $Configuration -r $Runtime --self-contained true -p:DebugType=none -p:DebugSymbols=false -p:SourceRevisionId=$sourceRev -o $OutRoot --nologo
 if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed with exit code $LASTEXITCODE" }
 
-Write-Host "Staging Python sources (excluding venv & __pycache__)..." -ForegroundColor Cyan
-$PySrc = Join-Path $Root "src\StarSensing.Python"
-Get-ChildItem -Path $PySrc -Force | Where-Object {
-    $_.Name -notin @("venv", "__pycache__", ".pytest_cache")
-} | ForEach-Object {
-    Copy-Item -Path $_.FullName -Destination (Join-Path $PyOut $_.Name) -Recurse -Force
+# Strip any transitive native/managed debug symbols (*.pdb) from the portable release bundle.
+Get-ChildItem -Path $OutRoot -Recurse -Filter "*.pdb" -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+
+Write-Host "Staging Python sources (excluding venv, caches, backups, candidates, .env*)..." -ForegroundColor Cyan
+$PySrc = (Resolve-Path (Join-Path $Root "src\StarSensing.Python")).Path
+Get-ChildItem -Path $PySrc -Recurse -Force -File | ForEach-Object {
+    $rel = $_.FullName.Substring($PySrc.Length).TrimStart('\', '/')
+    if ($rel -match '(^|[\\/])(venv|__pycache__|\.pytest_cache|tests)([\\/]|$)') { return }
+    if ($rel -match '^models[\\/](backups|candidates)([\\/]|$)') { return }
+    if ($rel -eq 'models\last_training_report.json' -or $rel -eq 'models/last_training_report.json') { return }
+    if ($_.Name -like '.env*' -or $_.Extension -in @('.pyc', '.pyo')) { return }
+    $dest = Join-Path $PyOut $rel
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+    Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
 }
+
+$prov = @"
+STAR_SENSING Portable Release Provenance
+BuiltUtc=$(([DateTimeOffset]::UtcNow).ToString('o'))
+Runtime=$Runtime
+Configuration=$Configuration
+GitBaseCommit=$gitSha
+GitWorkingTreeDirty=$gitDirty
+SourceRevisionId=$sourceRev
+Note=$(if ($gitDirty) { 'UNCOMMITTED WORKING TREE — binary does NOT represent clean commit ' + $gitSha } else { 'Clean tagged/committed build' })
+"@
+Set-Content -Path (Join-Path $OutRoot "BUILD_PROVENANCE.txt") -Value $prov -Encoding UTF8
 
 $readme = @"
 STAR_SENSING Portable Bundle ($Runtime)
@@ -56,7 +87,7 @@ STAR_SENSING Portable Bundle ($Runtime)
    - Or set env vars SQL_CONNECTION_STRING / STAR_SENSING_CS and DASHBOARD_GRPC_URL.
 3. Optional Python ML (:5051):
    - Requires Python 3.10+ on the target machine.
-   - Inside Python\: python -m venv venv && venv\Scripts\pip install -r requirements.txt
+   - Inside Python\: python -m venv venv; .\venv\Scripts\pip install -r requirements.txt
    - Run: venv\Scripts\python.exe server.py
    - Without Python, Engine falls back automatically to C# rule-based motion detection.
 4. Start (easiest):

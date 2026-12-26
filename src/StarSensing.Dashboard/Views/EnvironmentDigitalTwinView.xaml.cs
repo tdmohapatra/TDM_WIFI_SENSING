@@ -548,6 +548,47 @@ public partial class EnvironmentDigitalTwinView : UserControl
             _text.Color = SKColor.Parse("#E9D5FF");
             canvas.DrawText(d.Label, pt.X, pt.Y - 22f, SKTextAlign.Center, _fontSmall, _text);
         }
+
+        // Translucent POSSIBLE ATTENUATION REGION suggestions (never rendered as confirmed walls).
+        foreach (var s in _vm.AttenuationSuggestions)
+        {
+            float rPx = Math.Max(18f, (float)(s.RadiusMeters * _pixelsPerMeter));
+            var basePt = WorldToScreen(s.WorldX, s.WorldY, 0.04, cx, cy);
+            var col = s.Status == AttenuationSuggestionStatus.ConfirmedSuspected
+                ? SKColor.Parse("#C084FC")
+                : SKColor.Parse("#A855F7");
+            byte fillAlpha = s.Status == AttenuationSuggestionStatus.ConfirmedSuspected ? (byte)55 : (byte)32;
+
+            _fill.Color = col.WithAlpha(fillAlpha);
+            _stroke.Color = col.WithAlpha(210);
+            _stroke.StrokeWidth = 2.0f;
+            _stroke.PathEffect = _dash;
+
+            if (_vm.Is3DMode)
+            {
+                _path.Reset();
+                for (int i = 0; i <= 28; i++)
+                {
+                    double a = i * Math.PI * 2.0 / 28.0;
+                    var p = WorldToScreen(s.WorldX + s.RadiusMeters * Math.Cos(a), s.WorldY + s.RadiusMeters * Math.Sin(a), 0.06, cx, cy);
+                    if (i == 0) _path.MoveTo(p); else _path.LineTo(p);
+                }
+                _path.Close();
+                canvas.DrawPath(_path, _fill);
+                canvas.DrawPath(_path, _stroke);
+                var topPt = WorldToScreen(s.WorldX, s.WorldY, 1.0, cx, cy);
+                canvas.DrawLine(basePt, topPt, _stroke);
+                _text.Color = SKColor.Parse("#F3E8FF");
+                canvas.DrawText($"{s.Label} (-{s.AttenuationDb:F1} dB)", topPt.X, topPt.Y - 6f, SKTextAlign.Center, _fontSmall, _text);
+            }
+            else
+            {
+                canvas.DrawCircle(basePt, rPx, _fill);
+                canvas.DrawCircle(basePt, rPx, _stroke);
+                _text.Color = SKColor.Parse("#F3E8FF");
+                canvas.DrawText($"{s.Label} (-{s.AttenuationDb:F1} dB)", basePt.X, basePt.Y - rPx - 5f, SKTextAlign.Center, _fontSmall, _text);
+            }
+        }
         _stroke.PathEffect = null;
     }
 

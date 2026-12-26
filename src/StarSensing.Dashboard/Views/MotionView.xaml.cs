@@ -23,7 +23,7 @@ public partial class MotionView : UserControl
     {
         TimelinePlot.Plot.Axes.DateTimeTicksBottom();
         ChartThemeHelper.ApplyDarkTheme(TimelinePlot.Plot);
-        TimelinePlot.Plot.Title("Motion Confidence Timeline (%)");
+        TimelinePlot.Plot.Title("RF Disturbance Timeline (%)");
         TimelinePlot.Plot.YLabel("%");
         var now = DateTime.Now;
         TimelinePlot.Plot.Axes.SetLimitsX(now.AddSeconds(-60).ToOADate(), now.ToOADate());
@@ -81,8 +81,8 @@ public partial class MotionView : UserControl
             TimelinePlot.Plot.Axes.AutoScaleX();
             TimelinePlot.Plot.Axes.SetLimitsY(0, 100);
             TimelinePlot.Plot.Title(_viewModel?.IsReplayMode == true
-                ? "Motion Confidence (SQL Replay)"
-                : "Motion Confidence (Live Stream)");
+                ? "RF Disturbance (SQL Replay)"
+                : "RF Disturbance (Live Stream)");
             TimelinePlot.Refresh();
         });
     }
@@ -120,11 +120,12 @@ public partial class MotionView : UserControl
         using var tickFont = new SKFont(SKTypeface.Default, 11f);
         using var tickLabel = new SKPaint { Color = SKColor.Parse("#64748B"), IsAntialias = true };
 
-        for (int pct = 0; pct <= 100; pct += 10)
+        for (int pct = 0; pct <= 100; pct += 5)
         {
             float angle = (startDeg + pct / 100f * spanDeg) * MathF.PI / 180f;
-            canvas.DrawLine(cx + (r - 22f) * MathF.Cos(angle), cy + (r - 22f) * MathF.Sin(angle),
-                            cx + (r - 10f) * MathF.Cos(angle), cy + (r - 10f) * MathF.Sin(angle), tickPaint);
+            if (pct % 10 == 0)
+                canvas.DrawLine(cx + (r - 22f) * MathF.Cos(angle), cy + (r - 22f) * MathF.Sin(angle),
+                                cx + (r - 10f) * MathF.Cos(angle), cy + (r - 10f) * MathF.Sin(angle), tickPaint);
             if (pct % 25 == 0)
                 canvas.DrawText($"{pct}", cx + (r - 36f) * MathF.Cos(angle), cy + (r - 36f) * MathF.Sin(angle) + 4f,
                     SKTextAlign.Center, tickFont, tickLabel);
@@ -170,6 +171,6 @@ public partial class MotionView : UserControl
 
         using var subFont = new SKFont(SKTypeface.Default, Math.Max(11f, r * 0.14f));
         using var subPaint = new SKPaint { Color = SKColor.Parse("#94A3B8"), IsAntialias = true };
-        canvas.DrawText("MOTION CONFIDENCE", cx, cy + r * 0.24f, SKTextAlign.Center, subFont, subPaint);
+        canvas.DrawText("RF DISTURBANCE", cx, cy + r * 0.24f, SKTextAlign.Center, subFont, subPaint);
     }
 }

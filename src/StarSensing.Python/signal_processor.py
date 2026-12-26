@@ -25,11 +25,11 @@ def _cached_butter(wn_rounded: float):
 
 def _proto_timestamp_sec(ts_msg) -> float:
     if ts_msg is None:
-        return time.time()
+        return 0.0
     sec = getattr(ts_msg, "seconds", 0)
     nanos = getattr(ts_msg, "nanos", 0)
     val = float(sec) + float(nanos) * 1e-9
-    return val if val > 0 else time.time()
+    return val if val > 0 else 0.0
 
 
 class SignalProcessor:
@@ -123,8 +123,8 @@ class SignalProcessor:
             return False, 0.0, 0.0, [], []
 
         nyquist = 0.5 * eff_rate_hz
-        # Motion band requires at least lower-edge Nyquist coverage.
-        if nyquist < self.motion_band_low_hz:
+        # Motion band requires strictly greater than lower-edge Nyquist coverage.
+        if nyquist <= self.motion_band_low_hz:
             return False, 0.0, 0.0, [], []
 
         n = len(arr)
@@ -148,7 +148,7 @@ class SignalProcessor:
         """Process a MeasurementBatch proto, ignoring duplicate cached reads."""
         processed_signals: list[dict] = []
         fresh_rates: list[float] = []
-        batch_ts = _proto_timestamp_sec(getattr(batch, "timestamp", None))
+        batch_ts = _proto_timestamp_sec(getattr(batch, "timestamp", None)) or time.time()
 
         for m in batch.measurements:
             is_dup = bool(getattr(m, "is_duplicate", False))
@@ -156,10 +156,13 @@ class SignalProcessor:
             if m_ts <= 0:
                 m_ts = batch_ts
 
-            bssid = m.bssid
-            hist = self.history[bssid]
+            bssid = m.bssid.upper()
+            hist = self.history.get(bssid)
 
             if not is_dup:
+                if hist is None:
+                    hist = collections.deque(maxlen=self.window_size)
+                    self.history[bssid] = hist
                 # Avoid inserting strictly non-increasing duplicate timestamps.
                 if hist and m_ts < hist[-1][0]:
                     m_ts = hist[-1][0]
@@ -171,7 +174,7 @@ class SignalProcessor:
                     self.last_seen[bssid] = m_ts
                     self._evict_if_needed()
 
-            if len(hist) < self.min_samples:
+            if hist is None or len(hist) < self.min_samples:
                 continue
 
             times = np.array([p[0] for p in hist], dtype=np.float64)
@@ -216,6 +219,8 @@ class SignalProcessor:
 
         if fresh_rates:
             self._last_batch_rate_hz = float(np.median(fresh_rates))
+        else:
+            self._last_batch_rate_hz = 0.0
         return processed_signals
 
     @property

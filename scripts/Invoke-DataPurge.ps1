@@ -40,23 +40,34 @@ function Invoke-Sql {
     $Py = Join-Path $Root "src\StarSensing.Python\venv\Scripts\python.exe"
     if (-not (Test-Path $Py)) { throw "sqlcmd not found and Python venv missing at $Py" }
 
-    $escaped = $Query.Replace("'", "''")
-    & $Py -c @"
-import pyodbc
-cs = 'DRIVER={ODBC Driver 17 for SQL Server};Server=$Server;Database=$Database;Trusted_Connection=yes;TrustServerCertificate=yes;Encrypt=no;'
+    $env:SS_PURGE_SERVER = $Server
+    $env:SS_PURGE_DB = $Database
+    $env:SS_PURGE_QUERY = $Query
+    try {
+        & $Py -c @"
+import os, pyodbc
+srv = os.environ['SS_PURGE_SERVER']
+db = os.environ['SS_PURGE_DB']
+sql = os.environ['SS_PURGE_QUERY']
+cs = f'DRIVER={{ODBC Driver 17 for SQL Server}};Server={srv};Database={db};Trusted_Connection=yes;TrustServerCertificate=yes;Encrypt=no;'
 conn = pyodbc.connect(cs)
-cur = conn.cursor()
-cur.execute('''$escaped''')
-while True:
-    if cur.description:
-        cols = [c[0] for c in cur.description]
-        for row in cur.fetchall():
-            print(' | '.join(str(v) for v in row))
-    if not cur.nextset():
-        break
-conn.commit()
-conn.close()
+try:
+    cur = conn.cursor()
+    cur.execute(sql)
+    while True:
+        if cur.description:
+            for row in cur.fetchall():
+                print(' | '.join(str(v) for v in row))
+        if not cur.nextset():
+            break
+    conn.commit()
+finally:
+    conn.close()
 "@
+        if ($LASTEXITCODE -ne 0) { throw "Python purge fallback failed ($LASTEXITCODE)" }
+    } finally {
+        Remove-Item Env:SS_PURGE_SERVER,Env:SS_PURGE_DB,Env:SS_PURGE_QUERY -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host "StarSensing data purge - server=$Server db=$Database" -ForegroundColor Cyan

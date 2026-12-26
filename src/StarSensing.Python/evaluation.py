@@ -103,6 +103,8 @@ def evaluate_predictions(samples: list[EvaluationSample]) -> EvaluationReport:
 
     for s in ordered:
         label = s.ground_truth_label.strip().lower()
+        if label not in VALID_LABELS:
+            raise ValueError(f"Unsupported session label '{label}'. Valid: {VALID_LABELS}")
         is_positive = label in MOTION_POSITIVE_LABELS
         pred_pos = bool(s.predicted_motion_active)
 
@@ -141,7 +143,14 @@ def evaluate_predictions(samples: list[EvaluationSample]) -> EvaluationReport:
     recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
     f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
 
-    duration_hours = max(0.0, (ordered[-1].timestamp_ms - ordered[0].timestamp_ms) / 3_600_000.0)
+    # Sum active durations per gap-separated session (gap > 60 s) so disjoint holdout
+    # sessions recorded hours/days apart never dilute false_alarms_per_hour.
+    active_ms = 0
+    for i in range(1, len(ordered)):
+        dt = ordered[i].timestamp_ms - ordered[i - 1].timestamp_ms
+        if 0 < dt <= 60_000:
+            active_ms += dt
+    duration_hours = active_ms / 3_600_000.0
     fa_per_hour = false_alarm_events / duration_hours if duration_hours > 1e-6 else float(false_alarm_events)
     mean_latency = (sum(latencies) / len(latencies)) if latencies else None
 

@@ -744,12 +744,13 @@ public partial class HeatmapView : UserControl
         float t = Math.Clamp(_probePhase, 0, 1);
         var probePt = new SKPoint(you.X + (end.X - you.X) * t, you.Y + (end.Y - you.Y) * t);
 
+        using var beamDash = SKPathEffect.CreateDash([8f, 6f], _animPhase * 40f);
         using var beam = new SKPaint
         {
             Color = SKColor.Parse("#00F0D0").WithAlpha(200),
             StrokeWidth = 2.5f,
             IsAntialias = true,
-            PathEffect = SKPathEffect.CreateDash([8f, 6f], _animPhase * 40f)
+            PathEffect = beamDash
         };
         canvas.DrawLine(you, end, beam);
         using var dot = new SKPaint { Color = SKColor.Parse("#00F0D0"), IsAntialias = true };

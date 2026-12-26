@@ -1,5 +1,42 @@
 # Changelog
 
+## [4.1.0] - 2026-12-26
+
+### Added — Unified Navigation & Network Intelligence Coexistence
+- **7-Group Hierarchical Collapsible Navigation (`MainWindow.xaml`, `DarkTheme.xaml`, `MainViewModel.cs`):** All **9 original v4.0.0 workspaces** remain intact and cached (`TabItem` indices `0–8`) alongside **22 new functional Network Intelligence entries** (31 total) under native WPF `Expander` groups (`NavGroupExpander` / `NavSubButton`, `242px`/`64px` collapsible rail, keyboard/UIA `ExpandCollapsePattern` support, zero horizontal scroll):
+  1. *Sensing & Intelligence* (7 original): Live Sensing, Signal Monitor, Heatmap, Radar, Area Map, SolidView, Motion
+  2. *Network Intelligence* (5 new): Network Overview, Internet Stability, Performance Monitor, Wi-Fi Interference, Channel Advisor
+  3. *Network Diagnostics* (4 new): Smart Troubleshooting, AI Diagnostics *(honestly labeled rule-based Heuristic Diagnostic Engine)*, Outage Pattern Analysis, Network History
+  4. *Coverage & Environment* (3 new + original): Wi-Fi Dead Zone Analyzer, Wi-Fi Coverage Map, Environment Digital Twin *(original)*, RF Change Detector
+  5. *Security & Alerts* (3 new): Wi-Fi Security Monitor *(read-only `netsh` audit)*, Real-Time Alerts, Alert History
+  6. *Reports & Analytics* (4 new): Daily Reports, Weekly Reports, Coverage Reports, Network Analytics
+  7. *Operations & Settings* (original + 4 new): Operations *(original)*, Monitoring Settings, Alert Configuration, Data Management, How It Works & Theory *(interactive visual architecture, formulas, live path-loss calculator & TD MOHAPATRA signature)*
+- **Independent Network Intelligence Backend (`src/StarSensing.Dashboard/Services/NetworkIntel/`):** `NetworkIntelModels`, `NetworkIntelStore` (atomic bounded JSON under `%LOCALAPPDATA%\StarSensing\network_intel\`, zero SQL schema changes), `NetworkProbeService` (real gateway/internet ICMP, DNS timing, `netsh wlan show interfaces`, weighted Health Score `0–100`), `ChannelAnalysisService` (reuses shared `NetworkFilterManager` — zero duplicate Wi-Fi scanners), `WifiSecurityAuditService`, `NetworkAlertService`, `NetworkDiagnosticsService`.
+- **Single Cached `NetworkIntelViewModel` & 8 Modular Views (`src/StarSensing.Dashboard/Views/NetworkIntel/`):** Real Obsidian Command Center panels, ScottPlot charts, SkiaSharp tier bars, CSV/Markdown/JSON exports, hot-applied settings, and alert rules.
+- **4 New xUnit Tests** covering Health Score/diagnostics/reports, channel recommendation, alert lifecycle/cooldown, and atomic store clamping (**21/21 xUnit passed**).
+
+### Added & Hardened (Carried from v4.0.0 RC)
+- **Motion Confidence Inflation Fix:** `motion.use_ml_models: false` default (`config.yaml` + `config_validator.py`); operational RF disturbance stays uninflated while experimental LSTM/CNN scores render separately (`ModelHealth: ml=experimental-only`).
+- **Dynamic A–Z Spatial Zones:** `zone_cluster.py` supports `1..26` dynamic zones (`Zone A`–`Zone Z`) with hysteresis (`3` batches), `6`-batch retirement grace, and Hungarian identity matching (`linear_sum_assignment`).
+- **Cross-Zone RF Activity Sequence:** `ActivitySequenceTracker.cs` + fading dashed arcs labeled `POSSIBLE RF ACTIVITY TRANSITION` in `Live Sensing`.
+- **Environmental Attenuation Suggestions:** `AttenuationSuggestionEngine.cs` + translucent `POSSIBLE ATTENUATION REGION` overlays with Undo/Redo-safe Confirm/Dismiss/Evidence actions in `Environment Digital Twin`.
+- **Future ESP32-S3 CSI Readiness:** Schema `v1.0` contracts and disabled-by-default stubs (`csi.enabled: false`) in `RfObservation.cs`, `ICsiIngestionService.cs`, `rf_contracts.py`, and `csi_feature_extractor.py`.
+- **Single-Source Configuration & Safety:** `config_validator.py` + `SensingThresholdsConfig.cs` enforce strict unquoted booleans, whole-number float ints, range clamping, and safe fallback (never silently enables ML/CSI).
+- **Structured `ModelHealth` Display & `Radar` Label Collision Fix:** Replaced mid-token wrapping in `Live Sensing` Group 3; reserved `YOU`/`N (0°)` rects with 10-position placement in `RadarView`.
+- **Security & Packaging:** Upgraded Python venv packages (`certifi>=2026.10.18`, `urllib3>=2.8.0`, `keras>=3.15.0`, `pip>=26.1.2`, `setuptools>=84.1.0`; **`0` OSV.dev advisories**, **`0` NuGet advisories**); updated `Publish-Portable.ps1` with honest `SourceRevisionId` provenance (`BUILD_PROVENANCE.txt`) and `*.pdb` stripping; fixed `DarkTheme.xaml` multi-line `TextBox` vertical alignment.
+
+## [4.0.0] - 2026-12-26
+
+### Fixed & Hardened (Complete Codebase Audit)
+- **Engine, Core & SQL (`src/StarSensing.Engine/`):** Loopback-only Kestrel binding (`ListenLocalhost(5050)`), parameterized `DB_ID`/`QUOTENAME` DB creation (SQLi fix), password-free SQL init logs, serialized `WiFiScannerService.ScanAsync` + multi-adapter BSSID dedup, `SmartMotionDetectorService` lock/cold-start/cancellation/confidence fixes, thread-safe `MotionDetectorService` (`IDisposable`), and `GrpcSensingService` decoupled host lifetime token + timestamp coalescing.
+- **Python ML & DSP (`src/StarSensing.Python/`):** `threading.RLock()` around `ProcessBatch` (P0 race fix), `127.0.0.1` binding, `defaultdict` duplicate-BSSID eviction leak fix, `SqlClient 7.x` → ODBC normalization in `bearing_store.py` (with lock, backoff, and `try...finally`), `AnomalyDetector` LRU eviction + `is_fresh` gating, `MotionDetector` frozen baseline for steady `≥ 4.5 dB` obstacle drops, `DisturbanceDetector` `is_fresh` gating, `MLPClassifier` `predict_proba` + `np.isfinite` guards, `map_geometry` RSSI clamping, `evaluation.py` label validation + inter-session gap exclusion, and `train_models.py` two-class holdout promotion gate + `val_loss` early stopping.
+- **Dashboard (`src/StarSensing.Dashboard/`):** `WifiOperationsService` `ArgumentList` + random temp XML + concurrent stdout/stderr drain with timeout; `NetworkOpsViewModel` leading-`-` ping block + removed unnecessary `key=clear` read; `CompassService` `GetMethod("GetCurrentReading")` fix; fixed 10+ unmanaged Skia leaks in `AreaMapView` & `HeatmapView`; fixed `AreaMapView` zoom-anchor inversion; preserved `LOCATION UNCERTAIN` in `HeatmapViewModel.RecalcZoneDistances`; `RadarView` 360° sweep wraparound; `MotionView` 25/75 gauge ticks; RFC-4180 CSV escaping in `SolidViewViewModel`; `Wall Thick (m)` binding in `EnvironmentDigitalTwinView`; `BearingStoreService` cache lock; `HistoricalTimelineService` reload sequence guard + `IDisposable`.
+- **Launcher & Scripts (`src/StarSensing.Launcher/`, `scripts/`):** `ServiceManager` `_procLock`, safe `ExitCode`, `Interlocked` polling, concurrent `sc.exe` drain; `DiagnosticsService` quoted/JSON/`Bearer` secret redaction; dynamic `ServicePaths.SqlServiceName` & `RefreshPythonPaths()`; safe `SqlSetupService` connection-string & `.env` handling; `PythonSetupService` timeout/concurrent drain; `MainWindow` re-entrancy & active labeled session close prompt; `Publish-Portable.ps1` leak-free staging; `Invoke-DataPurge.ps1` env-var safe Python fallback.
+
+### Added
+- 6 `V4RegressionTests` in `src/StarSensing.Python/tests/test_sensing.py` (total: **23/23 Python tests**).
+- `docs/V4_TECHNICAL_AUDIT.md` and `docs/V4_UPGRADE_SUMMARY.md`.
+
 ## [3.8.2] - 2026-12-26
 
 ### Fixed

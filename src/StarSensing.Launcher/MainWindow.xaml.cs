@@ -43,7 +43,7 @@ public partial class MainWindow : Window
         _pythonService = new PythonSetupService(_paths);
         _diagService = new DiagnosticsService(_paths, _sqlService, _pythonService);
 
-        ModeText.Text = $"{_paths.ModeLabel}  ·  v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "3.8.1"}";
+        ModeText.Text = $"{_paths.ModeLabel}  ·  v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "4.0.0"}";
         if (_paths.PythonExe == null)
             IncludePythonCheck.IsChecked = false;
 
@@ -166,10 +166,12 @@ public partial class MainWindow : Window
 
     private async Task RunBusyAsync(Func<Task> action)
     {
+        if (_busy) return;
         _busy = true;
         StartAllBtn.IsEnabled = false;
         StopAllBtn.IsEnabled = false;
         try { await action(); }
+        catch (Exception ex) { SummaryText.Text = $"Operation error: {DiagnosticsService.Redact(ex.Message)}"; }
         finally { _busy = false; StartAllBtn.IsEnabled = true; StopAllBtn.IsEnabled = true; }
     }
 
@@ -312,8 +314,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnPyCreateVenv(object sender, RoutedEventArgs e) =>
+    private async void OnPyCreateVenv(object sender, RoutedEventArgs e)
+    {
         await RunPyOpAsync("Create venv", ct => _pythonService.CreateVenvAsync(AppendPyLog, ct));
+        _paths.RefreshPythonPaths();
+    }
 
     private async void OnPyInstallDeps(object sender, RoutedEventArgs e) =>
         await RunPyOpAsync("Install requirements.txt", ct => _pythonService.InstallDependenciesAsync(AppendPyLog, ct));
@@ -558,7 +563,30 @@ public partial class MainWindow : Window
     private async void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _perfTimer.Stop();
-        _pyTaskCts?.Cancel();
+        var cts = _pyTaskCts;
+        if (cts != null) { try { cts.Cancel(); } catch { } }
+
+        if (_activeSessionId.HasValue)
+        {
+            var endChoice = MessageBox.Show(
+                "A ground-truth labeled session is currently recording.\n\nYes = Stop & save session before closing\nNo = Leave unfinished\nCancel = Stay open",
+                "Active Labeled Session", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+            if (endChoice == MessageBoxResult.Cancel) { e.Cancel = true; _perfTimer.Start(); return; }
+            if (endChoice == MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                try { await _sessionService.EndSessionAsync(BuildActiveSqlConnectionString(), _activeSessionId.Value); } catch { }
+                _activeSessionId = null;
+                _activeSessionStart = null;
+                Closing -= OnWindowClosing;
+                if (_manager.HasAnyRunningService())
+                    await _manager.StopAllAsync();
+                _manager.Dispose();
+                Close();
+                return;
+            }
+        }
+
         if (!_manager.HasAnyRunningService()) { _manager.Dispose(); return; }
 
         var choice = MessageBox.Show(

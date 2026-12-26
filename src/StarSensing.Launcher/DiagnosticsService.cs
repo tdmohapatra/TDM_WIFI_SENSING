@@ -16,7 +16,10 @@ public sealed record DiagnosticItem(string Component, string Status, string Deta
 public sealed class DiagnosticsService
 {
     private static readonly Regex SecretRegex = new(
-        @"(?i)(password|pwd|token|secret|api[_-]?key|setup_install_password)\s*[=:]\s*[^;\r\n""]+",
+        @"(?i)(password|pwd|token|secret|api[_-]?key|setup_install_password)(\s*[""']?\s*[=:]\s*)(?:""[^""]*""|'[^']*'|[^;\r\n""']+)",
+        RegexOptions.Compiled);
+    private static readonly Regex BearerRegex = new(
+        @"(?i)(Bearer\s+)\S+",
         RegexOptions.Compiled);
 
     private readonly ServicePaths _paths;
@@ -89,7 +92,9 @@ public sealed class DiagnosticsService
     }
 
     public static string Redact(string text) =>
-        string.IsNullOrEmpty(text) ? "" : SecretRegex.Replace(text, "$1=***REDACTED***");
+        string.IsNullOrEmpty(text)
+            ? ""
+            : BearerRegex.Replace(SecretRegex.Replace(text, "$1$2***REDACTED***"), "$1***REDACTED***");
 
     private static string CheckLocationServices()
     {

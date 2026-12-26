@@ -87,13 +87,13 @@ def _feature_select(max_rows: int) -> str:
 
 def _row_to_signal(row: dict) -> dict:
     return {
-        "bssid": row["Bssid"],
-        "raw_rssi": int(row.get("RawRssi") or -70),
-        "variance": float(row["Variance"]),
-        "entropy": float(row["Entropy"]),
-        "cross_correlation": float(row["CrossCorrelation"]),
-        "spectral_energy": float(row["SpectralEnergy"]),
-        "change_rate": float(row["ChangeRate"]),
+        "bssid": str(row["Bssid"]).upper(),
+        "raw_rssi": int(row.get("RawRssi") if row.get("RawRssi") is not None else -70),
+        "variance": float(row.get("Variance") or 0.0),
+        "entropy": float(row.get("Entropy") or 0.0),
+        "cross_correlation": float(row.get("CrossCorrelation") or 0.0),
+        "spectral_energy": float(row.get("SpectralEnergy") or 0.0),
+        "change_rate": float(row.get("ChangeRate") or 0.0),
     }
 
 
@@ -513,11 +513,12 @@ def train_lstm(
             layers.Dense(1, activation="sigmoid"),
         ])
         model.compile(optimizer="adam", loss=loss, metrics=["mae"])
-        callbacks = [keras.callbacks.EarlyStopping(monitor="loss", patience=4, restore_best_weights=True)]
         val_split = 0.15 if len(x) >= 40 else 0.0
+        monitor = "val_loss" if val_split > 0 else "loss"
+        callbacks = [keras.callbacks.EarlyStopping(monitor=monitor, patience=4, restore_best_weights=True)]
         model.fit(
             x, y, epochs=epochs, batch_size=batch_size,
-            validation_split=val_split, class_weight=class_weight,
+            validation_split=val_split, shuffle=True, class_weight=class_weight,
             callbacks=callbacks, verbose=1,
         )
         path = out_dir / "lstm_motion.keras"
@@ -570,11 +571,12 @@ def train_cnn(
             layers.Dense(1, activation="sigmoid"),
         ])
         model.compile(optimizer="adam", loss=loss, metrics=["mae"])
-        callbacks = [keras.callbacks.EarlyStopping(monitor="loss", patience=4, restore_best_weights=True)]
         val_split = 0.15 if len(x) >= 40 else 0.0
+        monitor = "val_loss" if val_split > 0 else "loss"
+        callbacks = [keras.callbacks.EarlyStopping(monitor=monitor, patience=4, restore_best_weights=True)]
         model.fit(
             x4, y, epochs=epochs, batch_size=batch_size,
-            validation_split=val_split, class_weight=class_weight,
+            validation_split=val_split, shuffle=True, class_weight=class_weight,
             callbacks=callbacks, verbose=1,
         )
         path = out_dir / "cnn_heatmap.keras"
@@ -737,8 +739,15 @@ def _run_real_training(args, cs: str, out_dir: Path, bearings: dict[str, float])
         logger.info("HOLDOUT CNN      : P=%.3f R=%.3f F1=%.3f FA/hr=%.1f", m_cnn["precision"], m_cnn["recall"], m_cnn["f1"], m_cnn["false_alarms_per_hour"])
         logger.info("HOLDOUT ENSEMBLE : P=%.3f R=%.3f F1=%.3f FA/hr=%.1f", m_ens["precision"], m_ens["recall"], m_ens["f1"], m_ens["false_alarms_per_hour"])
 
-        lstm_promote = bool(args.force or m_lstm["f1"] >= m_rule["f1"])
-        cnn_promote = bool(args.force or m_cnn["f1"] >= m_rule["f1"])
+        has_pos_te = any(m["target"] >= 0.5 for m in test_meta)
+        has_neg_te = any(m["target"] < 0.5 for m in test_meta)
+        if has_pos_te and has_neg_te:
+            lstm_promote = bool(args.force or (m_lstm["f1"] > 0.0 and m_lstm["f1"] >= m_rule["f1"]))
+            cnn_promote = bool(args.force or (m_cnn["f1"] > 0.0 and m_cnn["f1"] >= m_rule["f1"]))
+        else:
+            logger.warning("Holdout split lacks both classes — refusing auto-promotion without --force.")
+            lstm_promote = bool(args.force)
+            cnn_promote = bool(args.force)
     else:
         logger.warning("Only 1 session per class — no holdout evaluation possible. Keeping models in models/candidates/ unless --force.")
         lstm_promote = bool(args.force)

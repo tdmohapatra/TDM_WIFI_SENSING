@@ -9,6 +9,7 @@ public class WiFiScannerService : IWiFiScanner
     private readonly ILogger<WiFiScannerService> _logger;
     private readonly List<Guid> _interfaces = new();
     private readonly FreshnessTracker _freshness = new();
+    private readonly SemaphoreSlim _scanLock = new(1, 1);
     private DateTimeOffset _lastTriggerScan = DateTimeOffset.MinValue;
     private static readonly TimeSpan TriggerScanInterval = TimeSpan.FromSeconds(2);
 
@@ -46,84 +47,117 @@ public class WiFiScannerService : IWiFiScanner
 
     public async Task<ScanBatch> ScanAsync(CancellationToken cancellationToken = default)
     {
-        if (!IsAvailable) return new ScanBatch { ScanDurationMs = 0 };
-
-        var batch = new ScanBatch { Timestamp = DateTimeOffset.UtcNow };
-        var start = DateTimeOffset.UtcNow;
-
+        await _scanLock.WaitAsync(cancellationToken);
         try
         {
-            // Trigger a fresh passive scan periodically; enumerate every tick from driver cache.
-            if (DateTimeOffset.UtcNow - _lastTriggerScan >= TriggerScanInterval)
+            if (!IsAvailable)
             {
-                try
-                {
-                    await NativeWifi.ScanNetworksAsync(TimeSpan.FromSeconds(2), cancellationToken);
-                    _lastTriggerScan = DateTimeOffset.UtcNow;
-                    _freshness.AdvanceScanSequence();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Wi-Fi scan trigger failed; using cached BSS list.");
-                }
+                InitializeInterfaces();
+                if (!IsAvailable) return new ScanBatch { ScanDurationMs = 0 };
             }
 
-            var sampleTime = DateTimeOffset.UtcNow;
-            batch.Timestamp = sampleTime;
-            batch.ScanSequence = _freshness.CurrentScanSequence;
+            var batch = new ScanBatch { Timestamp = DateTimeOffset.UtcNow };
+            var start = DateTimeOffset.UtcNow;
 
-            foreach (var ifaceId in _interfaces)
+            try
             {
-                IReadOnlyList<BssNetworkInfo> bssNetworks;
-                try
+                // Trigger a fresh passive scan periodically; enumerate every tick from driver cache.
+                if (DateTimeOffset.UtcNow - _lastTriggerScan >= TriggerScanInterval)
                 {
-                    var (_, networks) = NativeWifi.EnumerateBssNetworks(ifaceId);
-                    bssNetworks = networks?.ToList() ?? [];
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to enumerate BSS networks on interface {InterfaceId}.", ifaceId);
-                    continue;
-                }
-
-                foreach (var bss in bssNetworks)
-                {
-                    if (bss?.Bssid is null) continue;
-
-                    string bssidStr = bss.Bssid.ToString();
-                    int freqKHz = (int)bss.Frequency;
-                    int channel = WiFiNetwork.FrequencyToChannel(freqKHz);
-                    var (isDup, seq, ageMs) = _freshness.Observe(
-                        bssidStr, bss.Rssi, bss.LinkQuality, channel, freqKHz, sampleTime);
-
-                    var measurement = new SignalMeasurement
+                    try
                     {
-                        Bssid = bssidStr,
-                        Ssid = bss.Ssid?.ToString() ?? "Hidden",
-                        RssiDbm = bss.Rssi,
-                        SignalQuality = bss.LinkQuality,
-                        FrequencyKHz = freqKHz,
-                        Channel = channel,
-                        Timestamp = sampleTime,
-                        IsDuplicate = isDup,
-                        ScanSequence = seq,
-                        SampleAgeMs = ageMs
-                    };
+                        await NativeWifi.ScanNetworksAsync(TimeSpan.FromSeconds(2), cancellationToken);
+                        _lastTriggerScan = DateTimeOffset.UtcNow;
+                        if (!cancellationToken.IsCancellationRequested)
+                            _freshness.AdvanceScanSequence();
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Wi-Fi scan trigger failed; using cached BSS list.");
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var sampleTime = DateTimeOffset.UtcNow;
+                batch.Timestamp = sampleTime;
+                batch.ScanSequence = _freshness.CurrentScanSequence;
+
+                // Deduplicate multi-adapter sightings by BSSID (keep strongest signal in batch).
+                var bestByBssid = new Dictionary<string, SignalMeasurement>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var ifaceId in _interfaces)
+                {
+                    IReadOnlyList<BssNetworkInfo> bssNetworks;
+                    try
+                    {
+                        var (_, networks) = NativeWifi.EnumerateBssNetworks(ifaceId);
+                        bssNetworks = networks?.ToList() ?? [];
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Failed to enumerate BSS networks on interface {InterfaceId}.", ifaceId);
+                        continue;
+                    }
+
+                    foreach (var bss in bssNetworks)
+                    {
+                        if (bss?.Bssid is null) continue;
+
+                        string bssidStr = bss.Bssid.ToString().ToUpperInvariant();
+                        int freqKHz = (int)bss.Frequency;
+                        int channel = WiFiNetwork.FrequencyToChannel(freqKHz);
+                        if (bestByBssid.TryGetValue(bssidStr, out var existing) && existing.RssiDbm >= bss.Rssi)
+                            continue;
+
+                        bestByBssid[bssidStr] = new SignalMeasurement
+                        {
+                            Bssid = bssidStr,
+                            Ssid = bss.Ssid?.ToString() ?? "Hidden",
+                            RssiDbm = bss.Rssi,
+                            SignalQuality = bss.LinkQuality,
+                            FrequencyKHz = freqKHz,
+                            Channel = channel,
+                            Timestamp = sampleTime
+                        };
+                    }
+                }
+
+                foreach (var measurement in bestByBssid.Values)
+                {
+                    var (isDup, seq, ageMs) = _freshness.Observe(
+                        measurement.Bssid, measurement.RssiDbm, measurement.SignalQuality,
+                        measurement.Channel, measurement.FrequencyKHz, sampleTime);
+                    measurement.IsDuplicate = isDup;
+                    measurement.ScanSequence = seq;
+                    measurement.SampleAgeMs = ageMs;
                     batch.Measurements.Add(measurement);
                 }
+
+                batch.EffectiveSampleRateHz = _freshness.EffectiveSampleRateHz;
+
+                if (batch.NetworkCount == 0)
+                    _logger.LogDebug("Wi-Fi enumerate returned 0 networks (driver may still be scanning).");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Unexpected error during Wi-Fi scan.");
             }
 
-            batch.EffectiveSampleRateHz = _freshness.EffectiveSampleRateHz;
-
-            if (batch.NetworkCount == 0)
-                _logger.LogDebug("Wi-Fi enumerate returned 0 networks (driver may still be scanning).");
+            batch.ScanDurationMs = (int)(DateTimeOffset.UtcNow - start).TotalMilliseconds;
+            return batch;
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogError(ex, "Error during Wi-Fi scan.");
+            _scanLock.Release();
         }
-
-        batch.ScanDurationMs = (int)(DateTimeOffset.UtcNow - start).TotalMilliseconds;
-        return batch;
     }
 }

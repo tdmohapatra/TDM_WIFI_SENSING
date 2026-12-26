@@ -1,9 +1,12 @@
 <Project>
   <PropertyGroup>
-    <Version>3.8.2</Version>
-    <AssemblyVersion>3.8.2.0</AssemblyVersion>
-    <FileVersion>3.8.2.0</FileVersion>
-    <InformationalVersion>3.8.2</InformationalVersion>
+    <Version>4.1.0</Version>
+    <AssemblyVersion>4.1.0.0</AssemblyVersion>
+    <FileVersion>4.1.0.0</FileVersion>
+    <InformationalVersion>4.1.0</InformationalVersion>
     <Product>STAR_SENSING</Product>
+    <Authors>TD MOHAPATRA</Authors>
+    <Company>TD MOHAPATRA</Company>
+    <Copyright>© 2026 TD MOHAPATRA</Copyright>
   </PropertyGroup>
 </Project>

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using StarSensing.Core.Models;
 using StarSensing.Core.Protos;
 using StarSensing.Dashboard.Models;
 using StarSensing.Dashboard.Services;
@@ -47,6 +48,8 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
 
     private readonly Stack<string> _undoStack = new();
     private readonly Stack<string> _redoStack = new();
+    private readonly SensingThresholdsConfig _thresholds;
+    private readonly AttenuationSuggestionEngine _suggestionEngine;
     private bool _userModified;
     private bool _disposed;
 
@@ -56,6 +59,7 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
     public ObservableCollection<EnvironmentMapSummary> Environments { get; } = new();
     public ObservableCollection<SpatialBlockZone> ActiveZones { get; } = new();
     public ObservableCollection<RfDisturbanceMsg> ActiveDisturbances { get; } = new();
+    public ObservableCollection<AttenuationSuggestion> AttenuationSuggestions { get; } = new();
     public ObservableCollection<SpatialHotspot> PersistentHotspots { get; } = new();
 
     public event Action? SceneDirty;
@@ -151,6 +155,9 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
     [ObservableProperty] private bool _isLocationUncertain = true;
     [ObservableProperty] private int _activeDisturbanceCount;
     [ObservableProperty] private string _disturbanceLabel = "INSUFFICIENT EVIDENCE";
+    [ObservableProperty] private int _suggestionCount;
+    [ObservableProperty] private AttenuationSuggestion? _selectedSuggestion;
+    [ObservableProperty] private string _suggestionEvidenceText = "No qualifying attenuation suggestion (>= 4.5 dB for >= 20s) yet.";
     [ObservableProperty] private string _apCountText = "0 online / 0 total";
     [ObservableProperty] private string _compassText = "N/A";
     [ObservableProperty] private string _lastEventText = "No motion events yet";
@@ -177,6 +184,11 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
         _timeRange = timeRange;
         _timeline = timeline;
         _mapService = mapService ?? new EnvironmentMapService();
+        _thresholds = SensingThresholdsConfig.Load();
+        _suggestionEngine = new AttenuationSuggestionEngine(
+            minAttenuationDb: _thresholds.MinAttenuationDb,
+            minDurationSeconds: _thresholds.MinDurationSec);
+        SuggestionEvidenceText = $"No qualifying attenuation suggestion (>= {_thresholds.MinAttenuationDb:F1} dB for >= {_thresholds.MinDurationSec:F0}s).";
 
         CompassText = _compass.StatusText;
 
@@ -584,6 +596,81 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
         }
     }
 
+    [RelayCommand]
+    private void ConfirmSuggestionAsSuspectedObstacle(AttenuationSuggestion? suggestion)
+    {
+        var sug = suggestion ?? SelectedSuggestion ?? AttenuationSuggestions.FirstOrDefault();
+        if (sug == null)
+        {
+            StatusBanner = "No attenuation suggestion selected";
+            return;
+        }
+
+        // Preserve Undo/Redo and never claim verified geometry, material, or exact coordinates.
+        PushUndoSnapshot();
+        double size = Math.Clamp(sug.RadiusMeters * 1.4, 0.8, 3.5);
+        var suspected = new EnvironmentObject
+        {
+            Kind = EnvironmentObjectKind.Obstacle,
+            Name = $"Suspected Obstacle ({sug.AttenuationDb:F1} dB)",
+            X = Snap(sug.WorldX),
+            Y = Snap(sug.WorldY),
+            WidthMeters = size,
+            DepthMeters = size,
+            HeightMeters = 1.4,
+            ColorHex = "#6B21A8",
+            MaterialHint = "Unknown (unconfirmed)",
+            Notes = $"SUSPECTED OBSTACLE — UNCONFIRMED RF SHADOW (no verified shape, material, or exact location).\n{sug.FormatEvidenceReport()}",
+            UserDefined = true,
+            AssociatedDisturbanceId = sug.DisturbanceId
+        };
+        ActiveFloor.Objects.Add(suspected);
+        _suggestionEngine.MarkConfirmed(sug.SuggestionId);
+        RefreshSuggestionCollection();
+        SelectObject(suspected);
+        StatusBanner = $"Confirmed '{suspected.Name}' as user-marked suspected obstacle (unconfirmed shape/material)";
+    }
+
+    [RelayCommand]
+    private void DismissSuggestion(AttenuationSuggestion? suggestion)
+    {
+        var sug = suggestion ?? SelectedSuggestion ?? AttenuationSuggestions.FirstOrDefault();
+        if (sug == null) return;
+        _suggestionEngine.Dismiss(sug.SuggestionId);
+        if (SelectedSuggestion?.SuggestionId == sug.SuggestionId)
+            SelectedSuggestion = null;
+        RefreshSuggestionCollection();
+        StatusBanner = "Dismissed POSSIBLE ATTENUATION REGION suggestion";
+        SceneDirty?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ViewSuggestionEvidence(AttenuationSuggestion? suggestion)
+    {
+        var sug = suggestion ?? SelectedSuggestion ?? AttenuationSuggestions.FirstOrDefault();
+        if (sug == null)
+        {
+            SuggestionEvidenceText = $"No qualifying attenuation suggestion (>= {_thresholds.MinAttenuationDb:F1} dB for >= {_thresholds.MinDurationSec:F0}s).";
+            return;
+        }
+        SelectedSuggestion = sug;
+        SuggestionEvidenceText = sug.FormatEvidenceReport();
+        StatusBanner = $"Viewing evidence for {sug.Label} (-{sug.AttenuationDb:F1} dB)";
+    }
+
+    private void RefreshSuggestionCollection()
+    {
+        var list = _suggestionEngine.GetVisibleSuggestions();
+        AttenuationSuggestions.Clear();
+        foreach (var s in list) AttenuationSuggestions.Add(s);
+        SuggestionCount = AttenuationSuggestions.Count;
+        if (SelectedSuggestion == null && AttenuationSuggestions.Count > 0)
+            SelectedSuggestion = AttenuationSuggestions[0];
+        SuggestionEvidenceText = SelectedSuggestion != null
+            ? SelectedSuggestion.FormatEvidenceReport()
+            : $"No qualifying attenuation suggestion (>= {_thresholds.MinAttenuationDb:F1} dB for >= {_thresholds.MinDurationSec:F0}s).";
+    }
+
     public void ClearSelection()
     {
         SelectedObject = null;
@@ -672,6 +759,20 @@ public sealed partial class EnvironmentDigitalTwinViewModel : ObservableObject, 
         DisturbanceLabel = ActiveDisturbances.Count > 0 ? ActiveDisturbances[0].Label : "INSUFFICIENT EVIDENCE";
         if (ActiveDisturbances.Count > 0)
             SelectedDisturbanceSummary = $"{ActiveDisturbances[0].Label} ({ActiveDisturbances[0].AttenuationDb:F1} dB · {ActiveDisturbances[0].SupportingApCount} APs)";
+
+        bool hasCal = VisibleAps.Any(a => a.BearingSource is "manual" or "compass");
+        _suggestionEngine.Evaluate(
+            state.Disturbances,
+            isFresh: state.FreshApCount > 0,
+            viewportSpanMeters: LiveSensingViewModel.MaxViewportMeters * 2.0,
+            hasCalibratedBearing: hasCal,
+            nowUtc: DateTimeOffset.UtcNow,
+            apLabelLookup: bssid =>
+            {
+                var ap = VisibleAps.FirstOrDefault(a => string.Equals(a.Bssid, bssid, StringComparison.OrdinalIgnoreCase));
+                return ap == null ? bssid : $"{ap.Ssid} ({ap.Bssid}, {ap.BearingSourceLabel})";
+            });
+        RefreshSuggestionCollection();
 
         if (state.ActiveEvents.Count > 0)
             LastEventText = state.ActiveEvents[0].Description;

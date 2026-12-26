@@ -8,7 +8,7 @@ namespace StarSensing.Engine.Services;
 /// Uses adaptive quiet-period RSSI baselines, noise-floor variance estimation,
 /// multi-AP corroboration, EMA confidence smoothing, and hysteresis start/end events.
 /// </summary>
-public class MotionDetectorService : IMotionDetector
+public class MotionDetectorService : IMotionDetector, IDisposable
 {
     private readonly ILogger<MotionDetectorService> _logger;
     private readonly SemaphoreSlim _analysisLock = new(1, 1);
@@ -42,9 +42,19 @@ public class MotionDetectorService : IMotionDetector
         public DateTimeOffset LastSeen;
     }
 
-    public double CurrentMotionConfidence => _motionConfidence;
-    public bool IsMotionActive => _motionActive;
-    public IReadOnlyList<MotionEvent> RecentEvents => _recentEvents;
+    public double CurrentMotionConfidence => Volatile.Read(ref _motionConfidence);
+    public bool IsMotionActive => Volatile.Read(ref _motionActive);
+    public IReadOnlyList<MotionEvent> RecentEvents
+    {
+        get
+        {
+            _analysisLock.Wait();
+            try { return _recentEvents.ToArray(); }
+            finally { _analysisLock.Release(); }
+        }
+    }
+
+    public void Dispose() => _analysisLock.Dispose();
 
     public MotionDetectorService(ILogger<MotionDetectorService> logger, IConfiguration config)
     {

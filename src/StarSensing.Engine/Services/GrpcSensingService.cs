@@ -14,6 +14,7 @@ public class GrpcSensingService : SensingService.SensingServiceBase
     private readonly IMotionDetector _detector;
     private readonly ISignalProcessor _processor;
     private readonly SignalAggregator _aggregator;
+    private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<GrpcSensingService> _logger;
 
     public GrpcSensingService(
@@ -22,6 +23,7 @@ public class GrpcSensingService : SensingService.SensingServiceBase
         IMotionDetector detector,
         ISignalProcessor processor,
         SignalAggregator aggregator,
+        IHostApplicationLifetime lifetime,
         ILogger<GrpcSensingService> logger)
     {
         _scanner = scanner;
@@ -29,6 +31,7 @@ public class GrpcSensingService : SensingService.SensingServiceBase
         _detector = detector;
         _processor = processor;
         _aggregator = aggregator;
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -38,10 +41,15 @@ public class GrpcSensingService : SensingService.SensingServiceBase
             "Client connected to StreamMeasurements. Peer={Peer}, MinIntervalMs={MinIntervalMs}",
             context.Peer,
             request.MinIntervalMs);
+        var lastSent = DateTimeOffset.MinValue;
         try
         {
             await foreach (var batch in _aggregator.SubscribeAsync(context.CancellationToken))
             {
+                if (request.MinIntervalMs > 0 && (DateTimeOffset.UtcNow - lastSent).TotalMilliseconds < request.MinIntervalMs)
+                    continue;
+                lastSent = DateTimeOffset.UtcNow;
+
                 var msg = new MeasurementBatch
                 {
                     BatchId = batch.BatchId.ToString(),
@@ -64,12 +72,7 @@ public class GrpcSensingService : SensingService.SensingServiceBase
                         SampleAgeMs = m.SampleAgeMs
                     });
                 }
-                await responseStream.WriteAsync(msg);
-                
-                if (request.MinIntervalMs > 0)
-                {
-                    await Task.Delay(request.MinIntervalMs, context.CancellationToken);
-                }
+                await responseStream.WriteAsync(msg, context.CancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -89,11 +92,17 @@ public class GrpcSensingService : SensingService.SensingServiceBase
             "Client connected to StreamEnvironmentState. Peer={Peer}, MinIntervalMs={MinIntervalMs}",
             context.Peer,
             request.MinIntervalMs);
+        var lastEnvSent = DateTimeOffset.MinValue;
         try
         {
             await foreach (var batch in _aggregator.SubscribeAsync(context.CancellationToken))
             {
-                var state = await _detector.AnalyzeAsync(batch, context.CancellationToken);
+                if (request.MinIntervalMs > 0 && (DateTimeOffset.UtcNow - lastEnvSent).TotalMilliseconds < request.MinIntervalMs)
+                    continue;
+                lastEnvSent = DateTimeOffset.UtcNow;
+
+                // Use host lifetime token so one disconnecting client never cancels shared Python RPC.
+                var state = await _detector.AnalyzeAsync(batch, _lifetime.ApplicationStopping);
                 var msg = new EnvironmentStateMsg
                 {
                     Timestamp = Timestamp.FromDateTimeOffset(state.Timestamp),
@@ -208,12 +217,7 @@ public class GrpcSensingService : SensingService.SensingServiceBase
                     msg.ActiveApCount,
                     msg.MotionConfidence);
 
-                await responseStream.WriteAsync(msg);
-                
-                if (request.MinIntervalMs > 0)
-                {
-                    await Task.Delay(request.MinIntervalMs, context.CancellationToken);
-                }
+                await responseStream.WriteAsync(msg, context.CancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -286,13 +290,16 @@ public class GrpcSensingService : SensingService.SensingServiceBase
     {
         try
         {
-            var batch = await _scanner.ScanAsync(context.CancellationToken);
+            if (!_scanner.IsAvailable)
+                return new ScanResponse { Success = false, ErrorMessage = "No Wi-Fi adapter available." };
+
+            var batch = await _scanner.ScanAsync(_lifetime.ApplicationStopping);
             if (batch.FreshCount > 0)
             {
-                await _store.StoreBatchAsync(batch, context.CancellationToken);
-                await _processor.ProcessAsync(batch, context.CancellationToken);
+                await _store.StoreBatchAsync(batch, _lifetime.ApplicationStopping);
+                await _processor.ProcessAsync(batch, _lifetime.ApplicationStopping);
             }
-            await _aggregator.PublishBatchAsync(batch, context.CancellationToken);
+            await _aggregator.PublishBatchAsync(batch, _lifetime.ApplicationStopping);
             _logger.LogInformation(
                 "Manual scan triggered by {Peer}. NetworksFound={NetworksFound}, DurationMs={DurationMs}",
                 context.Peer,

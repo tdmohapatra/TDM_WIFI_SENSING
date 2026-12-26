@@ -68,28 +68,32 @@ class DisturbanceDetector:
         )
 
         for s in processed_signals:
-            bssid = s["bssid"]
+            bssid = s["bssid"].upper()
             baseline_delta = float(s.get("baseline_delta", 0.0))
             atten_db = max(0.0, -baseline_delta)
             var = float(s.get("variance", 0.0))
+            is_fresh = bool(s.get("is_fresh", True))
 
             st = self._state.get(bssid)
             if st is None:
                 st = {"started_at": None, "last_seen": now, "score": 0.0}
                 self._state[bssid] = st
                 self._evict_if_needed()
-            st["last_seen"] = now
 
-            if atten_db >= self.attenuation_threshold_db:
-                if st["started_at"] is None:
-                    st["started_at"] = now
-                duration_s = max(0.0, now - st["started_at"])
-                raw_score = float(np.clip(atten_db / 14.0, 0.0, 1.0))
-                st["score"] = 0.7 * raw_score + 0.3 * st["score"]
+            if is_fresh:
+                st["last_seen"] = now
+                if atten_db >= self.attenuation_threshold_db:
+                    if st["started_at"] is None:
+                        st["started_at"] = now
+                    duration_s = max(0.0, now - st["started_at"])
+                    raw_score = float(np.clip(atten_db / 14.0, 0.0, 1.0))
+                    st["score"] = 0.7 * raw_score + 0.3 * st["score"]
+                else:
+                    st["started_at"] = None
+                    st["score"] *= 0.65
+                    duration_s = 0.0
             else:
-                st["started_at"] = None
-                st["score"] *= 0.65
-                duration_s = 0.0
+                duration_s = max(0.0, st["last_seen"] - st["started_at"]) if st["started_at"] is not None else 0.0
 
             s["attenuation_score"] = float(np.clip(st["score"], 0.0, 1.0))
 

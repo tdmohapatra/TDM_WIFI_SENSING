@@ -175,11 +175,11 @@
                                 <TextBox Text="{Binding SelName, UpdateSourceTrigger=PropertyChanged}" Padding="5,3" Margin="0,1,0,4"/>
                                 <UniformGrid Columns="2" Margin="0,0,0,4">
                                     <StackPanel Margin="0,0,3,0">
-                                        <TextBlock Text="Width / Thick (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <TextBlock Text="Width (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
                                         <TextBox Text="{Binding SelWidth, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
                                     </StackPanel>
                                     <StackPanel Margin="3,0,0,0">
-                                        <TextBlock Text="Depth / Thick (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <TextBlock Text="Depth (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
                                         <TextBox Text="{Binding SelDepth, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,4,3,0">
@@ -187,6 +187,10 @@
                                         <TextBox Text="{Binding SelHeight, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
                                     </StackPanel>
                                     <StackPanel Margin="3,4,0,0">
+                                        <TextBlock Text="Wall Thick (m)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <TextBox Text="{Binding SelThickness, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,4,3,0">
                                         <TextBlock Text="Rotate (°)" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
                                         <TextBox Text="{Binding SelRotation, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
                                     </StackPanel>
@@ -217,7 +221,7 @@
                         <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
                                 CornerRadius="6" Padding="9,7" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="MOTION INTELLIGENCE" Style="{StaticResource SecHead}"/>
+                                <TextBlock Text="RF DISTURBANCE / MOTION" Style="{StaticResource SecHead}"/>
                                 <TextBlock Text="{Binding MotionConfidenceText}" FontSize="22" FontWeight="Bold"
                                            FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MotionOrangeBrush}"/>
                                 <TextBlock Text="{Binding ActivityClassification}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
@@ -237,7 +241,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- RF Disturbances -->
+                        <!-- RF Disturbances & Evidence-Based Attenuation Suggestions -->
                         <Border Background="#0A1120" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1"
                                 CornerRadius="6" Padding="9,7">
                             <StackPanel>
@@ -245,7 +249,35 @@
                                 <TextBlock Text="{Binding ActiveDisturbanceCount, StringFormat='Active: {0}'}" FontSize="11"
                                            FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource DisturbancePurpleBrush}"/>
                                 <TextBlock Text="{Binding DisturbanceLabel}" FontSize="10.5" Foreground="#E9D5FF" TextWrapping="Wrap" Margin="0,2,0,2"/>
-                                <TextBlock Text="{Binding SelectedDisturbanceSummary}" FontSize="9.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding SelectedDisturbanceSummary}" FontSize="9.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                                <Separator Margin="0,2,0,6"/>
+                                <TextBlock Text="{Binding SuggestionCount, StringFormat='POSSIBLE ATTENUATION ({0})'}" Style="{StaticResource SecHead}" Foreground="#D8B4FE"/>
+                                <ItemsControl ItemsSource="{Binding AttenuationSuggestions}" MaxHeight="160">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#160F29" BorderBrush="#6B21A8" BorderThickness="1" CornerRadius="5" Padding="6,5" Margin="0,0,0,5">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding SummaryLine}" FontSize="9.5" FontWeight="SemiBold"
+                                                               Foreground="#E9D5FF" TextWrapping="Wrap"/>
+                                                    <WrapPanel Margin="0,4,0,0">
+                                                        <Button Content="Confirm Suspected" FontSize="9.5" Padding="5,2" Margin="0,0,3,2"
+                                                                Command="{Binding DataContext.ConfirmSuggestionAsSuspectedObstacleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                        <Button Content="Evidence" FontSize="9.5" Padding="5,2" Margin="0,0,3,2"
+                                                                Command="{Binding DataContext.ViewSuggestionEvidenceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                        <Button Content="Dismiss" FontSize="9.5" Padding="5,2" Margin="0,0,0,2"
+                                                                Command="{Binding DataContext.DismissSuggestionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding SuggestionEvidenceText}" FontSize="9" FontFamily="{StaticResource MonoFont}"
+                                           Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

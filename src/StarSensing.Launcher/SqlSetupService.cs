@@ -218,10 +218,22 @@ public sealed class SqlSetupService
         else if (useWindowsAuth)
             SecretStore.ClearSqlPassword();
 
-        // Write password-free connection template to config files.
-        string fileCs = useWindowsAuth
-            ? $"Server={server};Database={database};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False;"
-            : $"Server={server};Database={database};User Id={sqlUser};TrustServerCertificate=True;Encrypt=False;";
+        // Build password-free connection template safely (no manual string interpolation injection).
+        var csBuilder = new SqlConnectionStringBuilder
+        {
+            DataSource = string.IsNullOrWhiteSpace(server) ? "localhost" : server.Trim(),
+            InitialCatalog = string.IsNullOrWhiteSpace(database) ? "StarSensing" : database.Trim(),
+            TrustServerCertificate = true,
+            Encrypt = false
+        };
+        if (useWindowsAuth)
+            csBuilder.IntegratedSecurity = true;
+        else
+        {
+            csBuilder.IntegratedSecurity = false;
+            csBuilder.UserID = sqlUser?.Trim() ?? "";
+        }
+        string fileCs = csBuilder.ConnectionString;
 
         UpdateAppSettings(Path.Combine(paths.RootDir, "src", "StarSensing.Engine", "appsettings.json"), fileCs);
         UpdateAppSettings(Path.Combine(paths.RootDir, "src", "StarSensing.Dashboard", "appsettings.json"), fileCs);
@@ -282,14 +294,14 @@ public sealed class SqlSetupService
                 string key = trimmed[..eq].Trim();
                 if (updates.TryGetValue(key, out var val))
                 {
-                    lines[i] = $"{key}={val}";
+                    lines[i] = $"{key}={(val ?? "").Replace("\r", "").Replace("\n", "")}";
                     handled.Add(key);
                 }
             }
             foreach (var kv in updates)
             {
                 if (!handled.Contains(kv.Key))
-                    lines.Add($"{kv.Key}={kv.Value}");
+                    lines.Add($"{kv.Key}={(kv.Value ?? "").Replace("\r", "").Replace("\n", "")}");
             }
             File.WriteAllLines(path, lines);
         }

@@ -1,9 +1,35 @@
-﻿engine_address: "localhost:5050"
+engine_address: "localhost:5050"
 server_port: 5051
-sample_rate_hz: 10
-window_size: 10
+sample_rate_hz: 0.5
+window_size: 12
 models_dir: "models"
 processing:
-  window_size: 10
-  cutoff_frequency: 2.0
+  window_size: 12
+  cutoff_frequency: 0.2
   motion_threshold: 3.0
+motion:
+  # Keep false until LSTM/CNN models pass real ground-truth holdout evaluation
+  # via train_models.py --mode real. Experimental predictions are still emitted
+  # separately and do NOT inflate the operational RF disturbance gauge.
+  use_ml_models: false
+spatial:
+  # Keep false until a real XY-labeled ground-truth zone model exists;
+  # false uses live AP positions, calibrated bearings, and variance/entropy clustering.
+  use_ml_zone_model: false
+  max_zones: 26
+  min_aps_per_zone: 2
+  zone_count_hysteresis_batches: 3
+activity_sequence:
+  # Calibration defaults (not scientifically validated constants).
+  min_activity_increase_pct: 10.0
+  min_independent_aps: 2
+  min_window_sec: 5.0
+  max_window_sec: 30.0
+  max_visible_transitions: 5
+  trail_expiration_sec: 60.0
+attenuation_suggestions:
+  min_attenuation_db: 4.5
+  min_duration_sec: 20.0
+csi:
+  # Future optional ESP32-S3 CSI hardware tier (disabled until real hardware is attached).
+  enabled: false

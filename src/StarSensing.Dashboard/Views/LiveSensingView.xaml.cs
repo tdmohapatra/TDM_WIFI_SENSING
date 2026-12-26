@@ -43,7 +43,7 @@ public partial class LiveSensingView : UserControl
     private string? _hoveredZoneId;
     private readonly List<SKRect> _labelRects = new(32);
     private readonly List<(string Bssid, SKPoint Pt)> _apScreenPts = new(24);
-    private readonly List<(string ZoneId, SKPoint BasePt, SKPoint TopPt)> _zoneScreenPts = new(16);
+    private readonly List<(string ZoneId, SKPoint BasePt, SKPoint TopPt)> _zoneScreenPts = new(26);
 
     // Cached native Skia drawing resources (zero per-frame allocations)
     private static readonly SKSamplingOptions _linearSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
@@ -68,6 +68,7 @@ public partial class LiveSensingView : UserControl
     private readonly SKPaint _bgPaint = new() { IsAntialias = false };
     private readonly SKPathEffect _dashEffect = SKPathEffect.CreateDash([5f, 4f], 0);
     private readonly SKPathEffect _rayDashEffect = SKPathEffect.CreateDash([4f, 6f], 0);
+    private readonly SKPathEffect _seqDashEffect = SKPathEffect.CreateDash([8f, 6f], 0);
     private readonly SKFont _fontTitle = new(SKTypeface.Default, 11f) { Embolden = true };
     private readonly SKFont _fontLabel = new(SKTypeface.Default, 10f);
     private readonly SKFont _fontSmall = new(SKTypeface.Default, 9.5f);
@@ -379,11 +380,13 @@ public partial class LiveSensingView : UserControl
 
         bool showDist = _vm.ShowDisturbances && mode is LiveVisualizationMode.Combined or LiveVisualizationMode.Disturbances;
         bool showTrails = _vm.ShowTrails && mode is LiveVisualizationMode.Combined or LiveVisualizationMode.Motion;
+        bool showSeq = _vm.ShowActivitySequence && mode is LiveVisualizationMode.Combined or LiveVisualizationMode.Motion or LiveVisualizationMode.Zones;
         bool showZones = _vm.ShowZones && mode is LiveVisualizationMode.Combined or LiveVisualizationMode.Motion or LiveVisualizationMode.Zones;
         bool showAps = _vm.ShowAps && mode is LiveVisualizationMode.Combined or LiveVisualizationMode.RfStrength or LiveVisualizationMode.Zones;
 
         if (showDist) DrawDisturbances(canvas, cx, cy, ppm);
         if (showTrails) DrawTrails(canvas, cx, cy, ppm);
+        if (showSeq) DrawActivitySequences(canvas, cx, cy, ppm);
         if (showZones) DrawZones(canvas, cx, cy, ppm);
         if (showAps) DrawApMarkers(canvas, cx, cy, ppm, you, mode == LiveVisualizationMode.RfStrength);
 
@@ -570,6 +573,62 @@ public partial class LiveSensingView : UserControl
                 _fillPaint.Color = col.WithAlpha((byte)(fade * 200));
                 canvas.DrawCircle(pt, 2.2f + sample.Strength * 2.4f, _fillPaint);
                 prev = pt;
+            }
+        }
+        _strokePaint.PathEffect = null;
+    }
+
+    private void DrawActivitySequences(SKCanvas canvas, float cx, float cy, float ppm)
+    {
+        if (_vm == null || _vm.ActivityTransitions.Count == 0) return;
+        float maxAge = (float)Math.Max(5.0, _vm.ActivitySequenceExpirationSec);
+        float arcLift = 0.24f * (float)_viewportMeters;
+
+        foreach (var arc in _vm.ActivityTransitions)
+        {
+            float fade = Math.Clamp(1f - (float)arc.AgeSeconds / maxAge, 0f, 1f);
+            if (fade <= 0.03f) continue;
+
+            var (e0, n0) = NormToWorld(arc.FromX, arc.FromY);
+            var (e1, n1) = NormToWorld(arc.ToX, arc.ToY);
+            var (p0, _) = Project3DWorld(e0, n0, 0.08f * (float)_viewportMeters, cx, cy, ppm);
+            var (p1, _) = Project3DWorld(e1, n1, 0.08f * (float)_viewportMeters, cx, cy, ppm);
+            var (ctrl, _) = Project3DWorld((e0 + e1) * 0.5f, (n0 + n1) * 0.5f, arcLift, cx, cy, ppm);
+
+            var col = arc.IsUncertain ? _yellow : _cyan;
+            byte alpha = (byte)Math.Clamp(fade * 195f, 18f, 195f);
+
+            _reusablePath.Reset();
+            _reusablePath.MoveTo(p0);
+            _reusablePath.QuadTo(ctrl, p1);
+            _strokePaint.Color = col.WithAlpha(alpha);
+            _strokePaint.StrokeWidth = 2.0f;
+            _strokePaint.PathEffect = _seqDashEffect;
+            canvas.DrawPath(_reusablePath, _strokePaint);
+
+            // Directional arrowhead aligned with final Bezier tangent (ctrl -> p1).
+            float tx = p1.X - ctrl.X, ty = p1.Y - ctrl.Y;
+            float tLen = MathF.Sqrt(tx * tx + ty * ty);
+            if (tLen > 4f)
+            {
+                tx /= tLen; ty /= tLen;
+                const float ah = 8f, aw = 4.5f;
+                var aL = new SKPoint(p1.X - tx * ah - ty * aw, p1.Y - ty * ah + tx * aw);
+                var aR = new SKPoint(p1.X - tx * ah + ty * aw, p1.Y - ty * ah - tx * aw);
+                _reusablePath.Reset();
+                _reusablePath.MoveTo(p1); _reusablePath.LineTo(aL); _reusablePath.LineTo(aR); _reusablePath.Close();
+                _fillPaint.Color = col.WithAlpha(alpha);
+                canvas.DrawPath(_reusablePath, _fillPaint);
+            }
+
+            // Midpoint label explicitly framed as tentative RF transition, never a confirmed human path.
+            float mx = 0.25f * p0.X + 0.5f * ctrl.X + 0.25f * p1.X;
+            float my = 0.25f * p0.Y + 0.5f * ctrl.Y + 0.25f * p1.Y;
+            string lbl = $"{arc.Label} ({arc.FromZoneName}→{arc.ToZoneName})";
+            if (TryPlaceLabel(_fontSmall, lbl, mx, my - 6f, SKTextAlign.Center, out var lp))
+            {
+                _textPaint.Color = col.WithAlpha(alpha);
+                canvas.DrawText(lbl, lp.X, lp.Y, SKTextAlign.Center, _fontSmall, _textPaint);
             }
         }
         _strokePaint.PathEffect = null;
@@ -904,6 +963,7 @@ public partial class LiveSensingView : UserControl
         _bgPaint.Dispose();
         _dashEffect.Dispose();
         _rayDashEffect.Dispose();
+        _seqDashEffect.Dispose();
         _fontTitle.Dispose();
         _fontLabel.Dispose();
         _fontSmall.Dispose();

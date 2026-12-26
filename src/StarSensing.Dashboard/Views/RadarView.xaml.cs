@@ -69,6 +69,9 @@ public partial class RadarView : UserControl
 
         canvas.Clear(SKColor.Parse("#070B14"));
         _labelRects.Clear();
+        // Reserve center YOU label and compass cardinal text to prevent blip label collisions.
+        _labelRects.Add(SKRect.Create(cx - 8f, cy - 22f, 44f, 28f));
+        _labelRects.Add(SKRect.Create(cx - 28f, cy - radius - 26f, 56f, 22f));
 
         DrawGrid(canvas, cx, cy, radius);
         DrawSweep(canvas, cx, cy, radius);
@@ -114,23 +117,24 @@ public partial class RadarView : UserControl
     private void DrawSweep(SKCanvas canvas, float cx, float cy, float radius)
     {
         // Sweep angle in compass convention: 0° = N (-90° screen), clockwise.
+        // Rotate canvas so gradient wraps seamlessly across 0°/360°.
         float screenAngle = (_sweepAngle - 90f + 360f) % 360f;
-        const float sweepWidth = 52f;
-        float startStop = Math.Max(0f, (screenAngle - sweepWidth) / 360f);
-        float endStop = Math.Clamp(screenAngle / 360f, 0f, 1f);
+        const float sweepStop = 52f / 360f;
 
+        canvas.Save();
+        canvas.RotateDegrees(screenAngle - 52f, cx, cy);
         using var shader = SKShader.CreateSweepGradient(
             new SKPoint(cx, cy),
             [
                 SKColor.Parse("#00F0D0").WithAlpha(0),
-                SKColor.Parse("#00F0D0").WithAlpha(0),
                 SKColor.Parse("#00F0D0").WithAlpha(135),
                 SKColor.Parse("#00F0D0").WithAlpha(0),
             ],
-            [0f, startStop, endStop, 1f]
+            [0f, sweepStop, Math.Min(1f, sweepStop + 0.002f)]
         );
         using var sweepPaint = new SKPaint { Shader = shader, Style = SKPaintStyle.Fill, IsAntialias = true };
         canvas.DrawCircle(cx, cy, radius, sweepPaint);
+        canvas.Restore();
 
         float leadRad = screenAngle * MathF.PI / 180f;
         using var linePaint = new SKPaint { Color = SKColor.Parse("#00F0D0").WithAlpha(220), StrokeWidth = 2f, IsAntialias = true };
@@ -192,10 +196,11 @@ public partial class RadarView : UserControl
             {
                 string name = string.IsNullOrWhiteSpace(net.Ssid) ? net.Bssid[..Math.Min(8, net.Bssid.Length)] : net.Ssid;
                 if (name.Length > 18) name = name[..17] + "…";
-                if (TryPlaceLabel(name, px + dotR + 5f, py + 4f, out var lp))
+                var activeFont = isSelected ? _fontBold : _fontLabel;
+                if (TryPlaceLabel(activeFont, name, px + dotR + 5f, py + 4f, out var lp, out var align))
                 {
                     labelPaint.Color = isSelected ? SKColor.Parse("#00F0D0") : SKColor.Parse("#F1F5F9").WithAlpha((byte)(145 + glow * 110));
-                    canvas.DrawText(name, lp.X, lp.Y, SKTextAlign.Left, isSelected ? _fontBold : _fontLabel, labelPaint);
+                    canvas.DrawText(name, lp.X, lp.Y, align, activeFont, labelPaint);
                 }
             }
         }
@@ -206,23 +211,39 @@ public partial class RadarView : UserControl
         canvas.DrawText("YOU", cx + 8f, cy - 8f, SKTextAlign.Left, _fontBold, youPaint);
     }
 
-    private bool TryPlaceLabel(string txt, float x, float y, out SKPoint pos)
+    private bool TryPlaceLabel(SKFont font, string txt, float x, float y, out SKPoint pos, out SKTextAlign align)
     {
-        float w = _fontLabel.MeasureText(txt);
-        float h = _fontLabel.Size + 4f;
-        for (int attempt = 0; attempt < 5; attempt++)
+        float w = font.MeasureText(txt);
+        float h = font.Size + 5f;
+        (float Dx, float Dy, SKTextAlign Align)[] candidates =
+        [
+            (0f, 0f, SKTextAlign.Left),
+            (0f, -h, SKTextAlign.Left),
+            (0f, h, SKTextAlign.Left),
+            (-10f, 0f, SKTextAlign.Right),
+            (-10f, -h, SKTextAlign.Right),
+            (0f, -2f * h, SKTextAlign.Left),
+            (0f, 2f * h, SKTextAlign.Left),
+            (-10f, h, SKTextAlign.Right),
+            (0f, -3f * h, SKTextAlign.Left),
+            (0f, 3f * h, SKTextAlign.Left),
+        ];
+        foreach (var (dx, dy, candAlign) in candidates)
         {
-            float oy = y + attempt * h;
-            var rect = SKRect.Create(x - 2f, oy - h, w + 4f, h);
+            float ax = x + dx;
+            float ay = y + dy;
+            float left = candAlign == SKTextAlign.Right ? ax - w : ax;
+            var rect = SKRect.Create(left - 2f, ay - h, w + 4f, h);
             bool hit = false;
             foreach (var r in _labelRects)
             {
                 if (rect.Left < r.Right && rect.Right > r.Left && rect.Top < r.Bottom && rect.Bottom > r.Top)
                 { hit = true; break; }
             }
-            if (!hit) { _labelRects.Add(rect); pos = new SKPoint(x, oy); return true; }
+            if (!hit) { _labelRects.Add(rect); pos = new SKPoint(ax, ay); align = candAlign; return true; }
         }
         pos = default;
+        align = SKTextAlign.Left;
         return false;
     }
 }

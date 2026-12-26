@@ -104,7 +104,8 @@ class LstmMotionPredictor:
                 elif x.shape[1] > SEQ_LEN:
                     x = x[:, -SEQ_LEN:, :]
                 pred = float(self._keras_model(x, training=False).numpy()[0][0])
-                return float(np.clip(pred, 0.0, 1.0))
+                if np.isfinite(pred):
+                    return float(np.clip(pred, 0.0, 1.0))
             except Exception as ex:
                 logger.debug("Keras predict failed: %s", ex)
 
@@ -116,8 +117,13 @@ class LstmMotionPredictor:
                     flat = np.pad(flat, (expected - flat.size, 0))
                 elif flat.size > expected:
                     flat = flat[-expected:]
-                pred = float(self._sklearn_model.predict(flat.reshape(1, -1))[0])
-                return float(np.clip(pred, 0.0, 1.0))
+                inp = flat.reshape(1, -1)
+                if hasattr(self._sklearn_model, "predict_proba"):
+                    pred = float(self._sklearn_model.predict_proba(inp)[0][1])
+                else:
+                    pred = float(self._sklearn_model.predict(inp)[0])
+                if np.isfinite(pred):
+                    return float(np.clip(pred, 0.0, 1.0))
             except Exception as ex:
                 logger.debug("Sklearn predict failed: %s", ex)
 

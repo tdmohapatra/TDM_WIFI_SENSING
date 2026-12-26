@@ -32,7 +32,7 @@
                         <Run Text="{Binding MotionConfidence, Mode=OneWay, StringFormat={}{0:F0}%}" Foreground="{StaticResource MotionOrangeBrush}"/>
                         <Run Text="  ·  Peak "/>
                         <Run Text="{Binding PeakActivity, Mode=OneWay, StringFormat={}{0:F2}}"/>
-                        <Run Text="  ·  CNN "/>
+                        <Run Text="  ·  CNN(exp) "/>
                         <Run Text="{Binding CnnActivityScore, Mode=OneWay, StringFormat={}{0:F0}%}" Foreground="{StaticResource NeonCyanBrush}"/>
                     </TextBlock>
                 </StackPanel>

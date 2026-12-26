@@ -7,13 +7,29 @@ from zone_predictor import ZonePredictor
 
 
 class SpatialInferencer:
-    def __init__(self, models_dir: str = "models"):
-        self._clusterer = ZoneClusterer(max_zones=4)
-        self._zone_model = ZonePredictor(models_dir)
+    def __init__(
+        self,
+        models_dir: str = "models",
+        use_ml_zone_model: bool = False,
+        max_zones: int = 26,
+        min_aps_per_zone: int = 2,
+        hysteresis_batches: int = 3,
+    ):
+        self._clusterer = ZoneClusterer(
+            max_zones=max_zones,
+            min_aps_per_zone=min_aps_per_zone,
+            hysteresis_batches=hysteresis_batches,
+        )
+        self._use_ml_zone_model = bool(use_ml_zone_model)
+        # Skip loading the self-distilled zone_model.keras by default since it lacks
+        # ground-truth XY labels and collapses to a single center zone (Zone A).
+        self._zone_model = ZonePredictor(models_dir) if self._use_ml_zone_model else None
         self._zone_history: dict[str, dict] = {}
 
     def health_status(self) -> str:
-        return self._zone_model.health_status()
+        if self._zone_model is not None and self._zone_model.is_trained:
+            return self._zone_model.health_status()
+        return "spatial-cluster"
 
     def infer_spatial(
         self,
@@ -29,18 +45,19 @@ class SpatialInferencer:
                 "location_status": "LOCATION UNCERTAIN",
             }
 
-        if precomputed_grid is not None and self._zone_model.is_trained:
-            cal = {b.upper() for b in (calibrated_bssids or set())}
-            cal_frac = sum(1 for s in processed_signals if s["bssid"].upper() in cal) / len(processed_signals)
-            zones = self._zone_model.predict_from_grid(precomputed_grid, len(processed_signals), cal_frac)
-        else:
-            zones = self._zone_model.predict(processed_signals, positions, calibrated_bssids)
-        if not zones:
+        zones = []
+        if self._zone_model is not None and self._zone_model.is_trained:
+            if precomputed_grid is not None:
+                cal = {b.upper() for b in (calibrated_bssids or set())}
+                cal_frac = sum(1 for s in processed_signals if s["bssid"].upper() in cal) / len(processed_signals)
+                zones = self._zone_model.predict_from_grid(precomputed_grid, len(processed_signals), cal_frac)
+            else:
+                zones = self._zone_model.predict(processed_signals, positions, calibrated_bssids)
+
+        # Always fall back to real live-AP spatial clustering when ML returns < 2 zones
+        # for >= 4 visible APs (prevents mode-collapsed single-zone lock-in).
+        if not zones or (len(zones) < 2 and len(processed_signals) >= 4):
             zones = self._clusterer.infer_zones(processed_signals, positions, calibrated_bssids)
-        elif len(zones) < 2 and len(processed_signals) >= 4:
-            clustered = self._clusterer.infer_zones(processed_signals, positions, calibrated_bssids)
-            if clustered and clustered[0]["occupancy_confidence"] > zones[0]["occupancy_confidence"]:
-                zones = clustered
 
         # Smooth confidence over time per zone ID to reduce flickering.
         smoothed_zones = []
@@ -56,6 +73,13 @@ class SpatialInferencer:
             }
             smoothed_zones.append(z)
 
+        # Keep smoothing history bounded.
+        if len(self._zone_history) > 64:
+            active_ids = {z["zone_id"] for z in smoothed_zones}
+            for k in list(self._zone_history.keys()):
+                if k not in active_ids:
+                    self._zone_history.pop(k, None)
+
         occupancy = max((z["occupancy_confidence"] for z in smoothed_zones), default=0.0)
         any_confident = any(not z.get("is_uncertain", True) for z in smoothed_zones)
         location_status = "OK" if any_confident else "LOCATION UNCERTAIN"
@@ -67,3 +91,4 @@ class SpatialInferencer:
 
     def reset(self) -> None:
         self._zone_history.clear()
+        self._clusterer.reset()

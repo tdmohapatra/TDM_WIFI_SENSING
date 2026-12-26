@@ -1,6 +1,9 @@
 import grpc
 from concurrent import futures
+from pathlib import Path
+import threading
 import time
+import uuid
 import logging
 import yaml
 
@@ -17,6 +20,7 @@ from lstm_predictor import LstmMotionPredictor
 from cnn_heatmap import CnnHeatmapAnalyzer
 from bearing_store import BearingStore
 from map_geometry import positions_from_signals
+from config_validator import validate_config
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(name)s: %(message)s')
 logger = logging.getLogger("StarSensing.Python")
@@ -36,17 +40,24 @@ def _classify(motion_conf: float) -> int:
 
 class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
     def __init__(self, config):
-        self.config = config
+        normalized, warnings = validate_config(config)
+        self.config = normalized
+        self.config_warnings = warnings
+        config = normalized
         proc_cfg = config.get('processing', {}) or {}
         motion_cfg = config.get('motion', {}) or {}
         dist_cfg = config.get('disturbance', {}) or {}
 
         sample_rate = float(config.get('sample_rate_hz', 0.5))
-        models_dir = config.get('models_dir', 'models')
+        base_dir = Path(__file__).resolve().parent
+        raw_models = Path(config.get('models_dir', 'models'))
+        models_dir = raw_models if raw_models.is_absolute() else (base_dir / raw_models)
         sql_cs = config.get('sql_connection_string')
         map_radius = float(config.get('map_radius_m', 30.0))
         bearing_refresh = float(config.get('bearing_refresh_sec', 60.0))
         self.model_version = str(config.get('model_version', 'v2.0-ensemble'))
+        # Serializes stateful DSP, baseline, hysteresis, LSTM buffer, and disturbance mutations.
+        self._lock = threading.RLock()
 
         self.processor = SignalProcessor(
             window_size=int(proc_cfg.get('window_size', config.get('window_size', 12))),
@@ -59,6 +70,7 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
             motion_band_low_hz=float(proc_cfg.get('motion_band_low_hz', 0.5)),
             motion_band_high_hz=float(proc_cfg.get('motion_band_high_hz', 3.0)),
         )
+        self.use_ml_motion_models = bool(motion_cfg.get('use_ml_models', False))
         self.motion_detector = MotionDetector(
             enter_threshold=float(motion_cfg.get('enter_threshold', 0.45)),
             exit_threshold=float(motion_cfg.get('exit_threshold', 0.25)),
@@ -75,7 +87,14 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
             possible_obstacle_sec=float(dist_cfg.get('possible_obstacle_sec', 8.0)),
             persistent_sec=float(dist_cfg.get('persistent_sec', 20.0)),
         )
-        self.spatial = SpatialInferencer(models_dir)
+        spatial_cfg = config.get('spatial', {}) or {}
+        self.spatial = SpatialInferencer(
+            models_dir,
+            use_ml_zone_model=bool(spatial_cfg.get('use_ml_zone_model', False)),
+            max_zones=int(spatial_cfg.get('max_zones', 26)),
+            min_aps_per_zone=int(spatial_cfg.get('min_aps_per_zone', 2)),
+            hysteresis_batches=int(spatial_cfg.get('zone_count_hysteresis_batches', 3)),
+        )
         self.lstm = LstmMotionPredictor(models_dir)
         self.cnn = CnnHeatmapAnalyzer(models_dir)
         self._bearing_store = BearingStore(
@@ -85,10 +104,12 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
         )
 
     def _model_health(self) -> str:
+        ml_mode = "ensemble-active" if self.use_ml_motion_models else "experimental-only"
         return (
             f"lstm={self.lstm.health_status()};"
             f"cnn={self.cnn.health_status()};"
-            f"zone={self.spatial.health_status()}"
+            f"zone={self.spatial.health_status()};"
+            f"ml={ml_mode}"
         )
 
     def _map_positions(
@@ -109,6 +130,15 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
 
     def ProcessBatch(self, request, context):
         try:
+            with self._lock:
+                return self._process_batch_locked(request)
+        except Exception as e:
+            logger.error("Error processing batch: %s", e, exc_info=True)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(str(e))
+            raise
+
+    def _process_batch_locked(self, request):
             fresh_count = sum(1 for m in request.measurements if not getattr(m, "is_duplicate", False))
             dup_count = sum(1 for m in request.measurements if getattr(m, "is_duplicate", False))
 
@@ -121,10 +151,16 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
             rule_conf, events = self.motion_detector.detect_motion(processed)
             lstm_conf = self.lstm.predict(processed)
             cnn_conf, cnn_grid = self.cnn.analyze(processed, router_positions)
-            # Preserved ensemble formula: never trust a single model in isolation.
-            motion_conf = self.motion_detector.smooth_ensemble_confidence(
+            # Operational RF disturbance uses the rule-based detector by default so unvalidated
+            # legacy ML models cannot inflate it. Experimental LSTM/CNN scores are still returned
+            # separately. When motion.use_ml_models is enabled (after real holdout validation),
+            # preserve the ensemble formula: max(rule, LSTM * 0.85, CNN * 0.75).
+            raw_operational = (
                 max(rule_conf, lstm_conf * 0.85, cnn_conf * 0.75)
+                if self.use_ml_motion_models
+                else rule_conf
             )
+            motion_conf = self.motion_detector.smooth_ensemble_confidence(raw_operational)
 
             disturbances = self.disturbance_detector.detect(
                 processed, router_positions, calibrated_bssids
@@ -183,13 +219,14 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
 
             for e in events:
                 evt_msg = result.events.add()
-                evt_msg.event_id = "evt_" + str(time.time())
+                evt_msg.event_id = f"evt_{uuid.uuid4().hex}"
                 evt_msg.timestamp.GetCurrentTime()
                 evt_msg.event_type = pb2.MOVEMENT
                 evt_msg.confidence = e['confidence']
                 evt_msg.description = e['description']
-                evt_msg.affected_ap_count = len(processed)
-                evt_msg.affected_bssids.extend(e.get('affected_bssids', []))
+                bssid_list = e.get('affected_bssids', [])
+                evt_msg.affected_ap_count = len(bssid_list) if bssid_list else len(processed)
+                evt_msg.affected_bssids.extend(bssid_list)
                 evt_msg.duration_ms = int(e.get('duration_ms', 0))
                 evt_msg.average_variance = float(
                     sum(p['variance'] for p in processed) / max(1, len(processed))
@@ -226,11 +263,6 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
                 d_msg.is_uncertain = d['is_uncertain']
 
             return result
-        except Exception as e:
-            logger.error("Error processing batch: %s", e, exc_info=True)
-            context.set_code(grpc.StatusCode.INTERNAL)
-            context.set_details(str(e))
-            raise
 
     def StreamProcess(self, request_iterator, context):
         for batch in request_iterator:
@@ -238,18 +270,29 @@ class SignalProcessorService(pb2_grpc.SignalProcessorServiceServicer):
 
 
 def serve():
+    cfg_path = Path(__file__).resolve().parent / 'config.yaml'
     try:
-        with open('config.yaml', 'r', encoding='utf-8') as f:
-            config = yaml.safe_load(f) or {}
+        with open(cfg_path, 'r', encoding='utf-8') as f:
+            raw_config = yaml.safe_load(f) or {}
     except FileNotFoundError:
-        config = {'server_port': 5051, 'sample_rate_hz': 0.5}
+        raw_config = {'server_port': 5051, 'sample_rate_hz': 0.5}
+    except Exception as ex:
+        logger.warning("Failed to parse %s (%s); using safe defaults.", cfg_path, ex)
+        raw_config = {'server_port': 5051, 'sample_rate_hz': 0.5}
+
+    config, _ = validate_config(raw_config)
 
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
     pb2_grpc.add_SignalProcessorServiceServicer_to_server(SignalProcessorService(config), server)
     port = config.get('server_port', 5051)
-    server.add_insecure_port(f'[::]:{port}')
+    # Bind both IPv4 and IPv6 loopback so Windows 'localhost' (::1 first) always connects locally.
+    server.add_insecure_port(f'127.0.0.1:{port}')
+    try:
+        server.add_insecure_port(f'[::1]:{port}')
+    except Exception as ex:
+        logger.debug("IPv6 loopback bind skipped: %s", ex)
     server.start()
-    logger.info("Python Signal Processor started on port %s", port)
+    logger.info("Python Signal Processor started on loopback (127.0.0.1/[::1]):%s", port)
     try:
         server.wait_for_termination()
     except KeyboardInterrupt:

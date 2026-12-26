@@ -26,6 +26,7 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
     private DateTimeOffset _lastPythonAttempt = DateTimeOffset.MinValue;
     private DateTimeOffset _lastProcessAt = DateTimeOffset.MinValue;
     private readonly List<MotionEvent> _recentEvents = new();
+    private readonly object _eventsLock = new();
     private double _motionConfidence;
     private long _duplicateBatchesSkipped;
     private long _pythonTimeouts;
@@ -34,8 +35,8 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
     private double _lastProcessMs;
     private double _lastSqlWriteMs;
 
-    public double CurrentMotionConfidence => _motionConfidence;
-    public IReadOnlyList<MotionEvent> RecentEvents => _recentEvents;
+    public double CurrentMotionConfidence => Volatile.Read(ref _motionConfidence);
+    public IReadOnlyList<MotionEvent> RecentEvents { get { lock (_eventsLock) return _recentEvents.ToArray(); } }
     public long DuplicateBatchesSkipped => Interlocked.Read(ref _duplicateBatchesSkipped);
     public long PythonTimeouts => Interlocked.Read(ref _pythonTimeouts);
     public long TotalProcessedBatches => Interlocked.Read(ref _totalProcessedBatches);
@@ -72,29 +73,30 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
 
     public async Task<EnvironmentState> ProcessAsync(ScanBatch batch, CancellationToken ct = default)
     {
-        // Skip duplicate-only cached enumerations — never run ML/SQL on stale repeats.
+        // Skip duplicate-only cached enumerations — never run ML/SQL on stale repeats (including cold start).
         if (batch.FreshCount == 0)
         {
             Interlocked.Increment(ref _duplicateBatchesSkipped);
             var prev = _cache.Latest;
-            if (prev.Signals.Count > 0)
-            {
-                return CloneWithFreshness(prev, batch);
-            }
-        }
-
-        // Throttle Python calls — raw fresh scans are still stored by ScanWorker.
-        if ((DateTimeOffset.UtcNow - _lastProcessAt).TotalMilliseconds < _processIntervalMs)
-        {
-            var prev = _cache.Latest;
-            if (prev.Signals.Count > 0)
-                return CloneWithFreshness(prev, batch);
+            return prev.Signals.Count > 0 ? CloneWithFreshness(prev, batch) : prev;
         }
 
         await _processLock.WaitAsync(ct);
         var procSw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            // Re-check cache & throttle inside lock to prevent concurrent double-processing.
+            var existingCached = _cache.Get(batch.BatchId);
+            if (existingCached != null)
+                return existingCached;
+
+            if ((DateTimeOffset.UtcNow - _lastProcessAt).TotalMilliseconds < _processIntervalMs)
+            {
+                var prev = _cache.Latest;
+                if (prev.Signals.Count > 0)
+                    return CloneWithFreshness(prev, batch);
+            }
+
             EnvironmentState state;
             ProcessingResult? pythonResult = null;
 
@@ -116,6 +118,10 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                     }
                     _pythonAvailable = true;
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
                 catch (Grpc.Core.RpcException ex) when (ex.StatusCode == Grpc.Core.StatusCode.DeadlineExceeded)
                 {
                     Interlocked.Increment(ref _pythonTimeouts);
@@ -135,7 +141,7 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                 state = await _fallback.AnalyzeAsync(batch, ct);
             }
 
-            _motionConfidence = state.MotionConfidence;
+            Volatile.Write(ref _motionConfidence, state.MotionConfidence);
             MergeEvents(state);
             _cache.Put(batch.BatchId, state);
             _lastProcessAt = DateTimeOffset.UtcNow;
@@ -162,11 +168,19 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
 
     public async Task ResetBaselineAsync(CancellationToken ct = default)
     {
-        await _fallback.ResetBaselineAsync(ct);
-        _recentEvents.Clear();
-        _motionConfidence = 0;
-        _cache.Clear();
-        _logger.LogInformation("Smart processor baseline reset.");
+        await _processLock.WaitAsync(ct);
+        try
+        {
+            await _fallback.ResetBaselineAsync(ct);
+            lock (_eventsLock) _recentEvents.Clear();
+            Volatile.Write(ref _motionConfidence, 0);
+            _cache.Clear();
+            _logger.LogInformation("Smart processor baseline reset.");
+        }
+        finally
+        {
+            _processLock.Release();
+        }
     }
 
     private async Task<bool> TryEnsurePythonClientAsync(CancellationToken ct)
@@ -308,12 +322,13 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
 
     private void MergeEvents(EnvironmentState state)
     {
-        foreach (var evt in state.ActiveEvents)
+        lock (_eventsLock)
         {
-            _recentEvents.Add(evt);
+            foreach (var evt in state.ActiveEvents)
+                _recentEvents.Add(evt);
+            while (_recentEvents.Count > 200)
+                _recentEvents.RemoveAt(0);
         }
-        while (_recentEvents.Count > 200)
-            _recentEvents.RemoveAt(0);
     }
 
     private static MeasurementBatch ToMeasurementBatch(ScanBatch batch)
@@ -408,7 +423,7 @@ public sealed class SmartMotionDetectorService : IMotionDetector, ISignalProcess
                 IsAnomaly = s.IsAnomaly,
                 Entropy = s.Entropy,
                 CrossCorrelation = s.CrossCorrelation,
-                MotionConfidence = s.MotionConfidence > 0 ? s.MotionConfidence : Math.Min(1.0, s.Variance / 6.0),
+                MotionConfidence = Math.Clamp(s.MotionConfidence, 0.0, 1.0),
                 IsFresh = s.IsFresh,
                 EffectiveSampleRateHz = s.EffectiveSampleRateHz,
                 FrequencyAvailable = s.FrequencyAvailable,

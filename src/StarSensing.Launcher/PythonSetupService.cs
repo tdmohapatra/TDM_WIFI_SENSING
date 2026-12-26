@@ -181,8 +181,13 @@ public sealed class PythonSetupService
             };
             using var p = Process.Start(psi);
             if (p == null) return "";
-            string outStr = await p.StandardOutput.ReadToEndAsync();
-            await p.WaitForExitAsync();
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            var errTask = p.StandardError.ReadToEndAsync();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try { await p.WaitForExitAsync(cts.Token); }
+            catch (OperationCanceledException) { try { p.Kill(entireProcessTree: true); p.WaitForExit(1000); } catch { } return ""; }
+            string outStr = await outTask;
+            _ = await errTask;
             return outStr;
         }
         catch { return ""; }

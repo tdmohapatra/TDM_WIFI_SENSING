@@ -1,0 +1,42 @@
+<UserControl x:Class="StarSensing.Dashboard.Views.NetworkIntel.ChannelIntelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ScottPlot="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
+             Background="{StaticResource BgBrush}">
+    <Grid Margin="14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="1.1*"/>
+            <RowDefinition Height="1*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" x:Name="TitleText" Text="WI-FI INTERFERENCE &amp; CHANNEL ADVISOR" FontSize="17" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}" Margin="0,0,0,6"/>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="12,8" Margin="0,0,0,8">
+            <TextBlock Text="{Binding ChannelAdviceBanner}" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessGreenBrush}" TextWrapping="Wrap"/>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="8" Margin="0,0,0,8">
+            <ScottPlot:WpfPlot x:Name="ChannelPlot"/>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource CardBorder}" Padding="8">
+            <DataGrid ItemsSource="{Binding Channels}" AutoGenerateColumns="False" IsReadOnly="True"
+                      Background="#0A101E" Foreground="{StaticResource TextPrimaryBrush}"
+                      BorderThickness="0" RowBackground="#0E1525" AlternatingRowBackground="#111A2E">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Band" Binding="{Binding Band}" Width="80"/>
+                    <DataGridTextColumn Header="Channel" Binding="{Binding Channel}" Width="75"/>
+                    <DataGridTextColumn Header="Exact APs" Binding="{Binding ApCount}" Width="80"/>
+                    <DataGridTextColumn Header="Overlap APs" Binding="{Binding OverlappingApCount}" Width="90"/>
+                    <DataGridTextColumn Header="Strongest" Binding="{Binding StrongestRssiDbm, StringFormat='{}{0} dBm'}" Width="95"/>
+                    <DataGridTextColumn Header="Interference" Binding="{Binding InterferenceScore, StringFormat='{}{0:F1}/100'}" Width="105"/>
+                    <DataGridTextColumn Header="Rating" Binding="{Binding Rating}" Width="110"/>
+                    <DataGridCheckBoxColumn Header="Current" Binding="{Binding IsCurrent}" Width="70"/>
+                    <DataGridCheckBoxColumn Header="Recommended" Binding="{Binding IsRecommended}" Width="100"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -70,6 +70,8 @@ class ZonePredictor:
         supporting_ap_count: int = 0,
         calibrated_fraction: float = 0.0,
     ) -> list[dict]:
+        if not np.all(np.isfinite(flat)):
+            return []
         arr = np.clip(flat.reshape(MAX_ZONES, ZONE_DIM), 0.0, 1.0)
         zones: list[dict] = []
         for i, row in enumerate(arr):

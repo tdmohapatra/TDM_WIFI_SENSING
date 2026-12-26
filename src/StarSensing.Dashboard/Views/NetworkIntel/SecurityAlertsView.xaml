@@ -1,0 +1,93 @@
+<UserControl x:Class="StarSensing.Dashboard.Views.NetworkIntel.SecurityAlertsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BgBrush}">
+    <Grid Margin="14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Run Security Audit" Command="{Binding RunSecurityAuditCommand}" Style="{StaticResource AccentButton}" Margin="0,0,6,0"/>
+                <Button Content="Export Alerts CSV" Click="OnExportAlertsClick"/>
+            </StackPanel>
+            <StackPanel>
+                <TextBlock x:Name="TitleText" Text="SECURITY &amp; ALERTS" FontSize="17" FontWeight="Bold" Foreground="{StaticResource NeonCyanBrush}"/>
+                <TextBlock Text="{Binding SecuritySummaryText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+            </StackPanel>
+        </DockPanel>
+
+        <Grid Grid.Row="1">
+            <!-- Wi-Fi Security Monitor -->
+            <Border x:Name="SecurityPanel" Style="{StaticResource CardBorder}" Padding="10">
+                <DataGrid ItemsSource="{Binding SecurityFindings}" AutoGenerateColumns="False" IsReadOnly="True"
+                          Background="#0A101E" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0"
+                          RowBackground="#0E1525" AlternatingRowBackground="#111A2E">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="80"/>
+                        <DataGridTextColumn Header="SSID" Binding="{Binding Ssid}" Width="165"/>
+                        <DataGridTextColumn Header="BSSID" Binding="{Binding Bssid}" Width="140"/>
+                        <DataGridTextColumn Header="Encryption" Binding="{Binding Encryption}" Width="155"/>
+                        <DataGridTextColumn Header="Sig %" Binding="{Binding SignalPct}" Width="55"/>
+                        <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="45"/>
+                        <DataGridTextColumn Header="Assessment" Binding="{Binding Issue}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+
+            <!-- Real-Time Alerts -->
+            <Border x:Name="ActiveAlertsPanel" Style="{StaticResource CardBorder}" Padding="10" Visibility="Collapsed">
+                <ListView ItemsSource="{Binding ActiveAlerts}" Background="#0A101E" BorderThickness="0">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,0,1" Padding="8,6">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="Ack" Command="{Binding DataContext.AcknowledgeAlertCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,4,0"/>
+                                        <Button Content="Dismiss" Command="{Binding DataContext.DismissAlertCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource DangerButton}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock FontWeight="Bold" Foreground="{Binding ColorHex}">
+                                            <Run Text="{Binding Severity}"/><Run Text=" · "/><Run Text="{Binding Title}"/>
+                                            <Run Text="  "/><Run Text="{Binding TimeText}" Foreground="{StaticResource TextMutedBrush}" FontWeight="Normal"/>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Message}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Border>
+
+            <!-- Alert History -->
+            <Border x:Name="AlertHistoryPanel" Style="{StaticResource CardBorder}" Padding="10" Visibility="Collapsed">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="Severity:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <ComboBox Width="130" SelectedValue="{Binding AlertSeverityFilter, Mode=TwoWay}" SelectedValuePath="Content">
+                            <ComboBoxItem Content="ALL"/>
+                            <ComboBoxItem Content="CRITICAL"/>
+                            <ComboBoxItem Content="WARNING"/>
+                            <ComboBoxItem Content="INFO"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding AlertHistory}" AutoGenerateColumns="False" IsReadOnly="True"
+                              Background="#0A101E" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0"
+                              RowBackground="#0E1525" AlternatingRowBackground="#111A2E">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Time" Binding="{Binding DateTimeText}" Width="145"/>
+                            <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="80"/>
+                            <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="190"/>
+                            <DataGridCheckBoxColumn Header="Ack" Binding="{Binding Acknowledged}" Width="45"/>
+                            <DataGridCheckBoxColumn Header="Dismissed" Binding="{Binding Dismissed}" Width="75"/>
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

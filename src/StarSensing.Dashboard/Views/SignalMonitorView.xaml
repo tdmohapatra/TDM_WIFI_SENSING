@@ -64,13 +64,13 @@
 
             <Border Style="{StaticResource KpiCard}">
                 <StackPanel>
-                    <TextBlock Text="MOTION CONFIDENCE" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                    <TextBlock Text="RF DISTURBANCE" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                     <TextBlock Text="{Binding MotionConfidencePct, Mode=OneWay, StringFormat={}{0:F0}%}" FontSize="24" FontWeight="Bold"
                                FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MotionOrangeBrush}" Margin="0,2,0,0"/>
                     <TextBlock FontSize="10" Foreground="{StaticResource TextSecondaryBrush}">
-                        <Run Text="LSTM "/>
+                        <Run Text="LSTM(exp) "/>
                         <Run Text="{Binding LstmMotionPct, Mode=OneWay, StringFormat={}{0:F0}%}"/>
-                        <Run Text="  ·  CNN "/>
+                        <Run Text=" · CNN(exp) "/>
                         <Run Text="{Binding CnnActivityPct, Mode=OneWay, StringFormat={}{0:F0}%}"/>
                     </TextBlock>
                 </StackPanel>

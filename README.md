@@ -57,9 +57,9 @@ flowchart LR
 - **Engine** (`.NET 10`, ManagedNativeWifi, Grpc.AspNetCore): Scan loop with duplicate/freshness tracking, persistence, gRPC server (`:5050`). Runs standalone — Python is optional.
 - **Python** (optional, gRPC `:5051`): LSTM/CNN motion scores, spatial zone inference, RF disturbance detection. Engine falls back to rule-based `MotionDetectorService` when Python is unavailable.
 - **SQL Server** (`StarSensing` DB, optional): Single source of truth, schema auto-created on first run.
-- **Dashboard** (`.NET 10` WPF): Obsidian Command Center featuring **Live Sensing** (default opening workspace), **Environment Digital Twin** (interactive 2D/3D user-defined room editor & RF overlays), and all 7 original tabs.
+- **Dashboard** (`.NET 10` WPF): Obsidian Command Center (`v4.1.0`) with **7 expandable/collapsible menu groups (31 functional entries)** uniting **all 9 RF sensing & Digital Twin workspaces** (*Live Sensing*, *Signal Monitor*, *Heatmap*, *Radar*, *Area Map*, *SolidView*, *Motion*, *Operations*, *Environment Digital Twin*) and **22 Network Intelligence capabilities** (*Network Overview*, *Internet Stability*, *Performance Monitor*, *Wi-Fi Interference*, *Channel Advisor*, *Smart Troubleshooting*, *Heuristic AI Diagnostics*, *Outage Pattern Analysis*, *Network History*, *Dead Zone Analyzer*, *Coverage Map*, *RF Change Detector*, *Wi-Fi Security Monitor*, *Real-Time Alerts*, *Alert History*, *Daily/Weekly/Coverage Reports*, *Network Analytics*, *Monitoring Settings*, *Alert Configuration*, *Data Management*).
 
-Motion confidence formula: `max(rule-based, LSTM×0.85, CNN×0.75)`.
+Operational RF disturbance uses the rule-based detector by default (`motion.use_ml_models: false` in `src/StarSensing.Python/config.yaml`) so unvalidated legacy LSTM/CNN models remain clearly separated as experimental predictions. When explicitly enabled after real holdout evaluation, the ensemble formula is `max(rule-based, LSTM×0.85, CNN×0.75)`. `spatial.use_ml_zone_model: false` and `csi.enabled: false` are likewise strict safe defaults.
 
 ## Tech stack
 
@@ -87,7 +87,7 @@ scripts/                     Setup, launch, purge, and Publish-Portable.ps1 scri
 docs/                        Architecture guides, benchmarks, audits & screenshots
 ```
 
-See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md), [`docs/PERFORMANCE_BENCHMARKS.md`](docs/PERFORMANCE_BENCHMARKS.md), and [`docs/MATH_ML_ACCURACY_AUDIT.md`](docs/MATH_ML_ACCURACY_AUDIT.md).
+See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/V4_TECHNICAL_AUDIT.md`](docs/V4_TECHNICAL_AUDIT.md), [`docs/V4_UPGRADE_SUMMARY.md`](docs/V4_UPGRADE_SUMMARY.md), [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md), [`docs/PERFORMANCE_BENCHMARKS.md`](docs/PERFORMANCE_BENCHMARKS.md), and [`docs/MATH_ML_ACCURACY_AUDIT.md`](docs/MATH_ML_ACCURACY_AUDIT.md).
 
 ## Getting started
 
@@ -159,3 +159,31 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `.NET 10` build/tests and Pytho
 | `Labeled_Sessions` | Launcher / Engine | Human ground-truth session windows (`empty_room`, `person_walking`, etc.) for `--mode real` training |
 | `Locations`, `LocationSignals` | Dashboard | Named map snapshots + per-BSSID bearing/distance |
 | `RouterBearings`, `MapSettings` | Dashboard | Persistent calibrated bearings, north offset |
+
+dotnet build StarSensing.slnx -c Release
+
+.\scripts\Publish-Portable.ps1 -Zip
+
+
+---
+
+## Author & Signature
+
+**Created & Engineered by TD MOHAPATRA**  
+RF Sensing Systems · `.NET 10` WPF · Python ML · Network Intelligence  
+GitHub: https://github.com/tdmohapatra/TDM_WIFI_SENSING  
+*© 2026 TD MOHAPATRA*
+
+*(See also the interactive **Operations & Settings → How It Works & Theory** visual guide inside the Dashboard.)*
+
+
+---
+
+## Author & Signature
+
+**Created & Engineered by TD MOHAPATRA**  
+RF Sensing Systems · `.NET 10` WPF · Python ML · Network Intelligence  
+GitHub: https://github.com/tdmohapatra/TDM_WIFI_SENSING  
+*© 2026 TD MOHAPATRA*
+
+*(See also the interactive **Operations & Settings → How It Works & Theory** visual guide inside the Dashboard.)*
