@@ -23,7 +23,6 @@ STAR_SENSING is a **Wi-Fi passive sensing** stack for Windows:
 STAR_SENSING/
 ├── Start-StarSensing.ps1          # Build + launch Engine, Python, Dashboard
 ├── PROJECT_GUIDE.md               # ← this file
-├── TDM_REFERENCE/ARCHITECTURE.md  # Older partial doc (SQLite era — mostly outdated)
 └── src/
     ├── StarSensing.Core/          # Shared proto, models, interfaces
     ├── StarSensing.Engine/        # Wi-Fi scan, SQL, gRPC server, ML bridge
@@ -354,7 +353,6 @@ Defined in `Views/MainWindow.xaml` (`Live Sensing` opens by default at index `0`
 | **ViewModel** | `ViewModels/LiveSensingViewModel.cs` |
 | **Features** | 5 modes (`Combined`, `Motion`, `RF Strength`, `Zones`, `Disturbances`), layer toggles, Top-20 online AP cap, orbit/pan/zoom/fit/reset/fullscreen, click AP/zone inspect & hover tooltip, collapsible `320px` 5-group **Live Intelligence Panel**, bottom **Activity Timeline** with synchronized `TimeRangeReplayBar` |
 | **Data** | Reuses shared `NetworkFilterManager`, `EnvironmentStreamService`, `MeasurementStreamService`, `BearingStoreService`, `CompassService`, `HeatmapVM.SpatialMemory`, `SensingDataService`, `TimeRangeService`, `HistoricalTimelineService` (zero duplicate gRPC streams) |
-| **Docs** | `docs/LIVE_SENSING_V35_IMPLEMENTATION.md` |
 
 ### Signal Monitor
 
@@ -507,13 +505,8 @@ cd src/StarSensing.Python
 
 ## 18. Related Docs
 
-- `STAR_SENSING_UI_AUDIT.md` — V2 UI/UX audit baseline + V3 Option B implementation & verification log.
-- `docs/LIVE_SENSING_V35_IMPLEMENTATION.md` — V3.5 Unified Live Sensing Command Center architecture, rendering lifecycle, performance, tests & limitations.
-- `docs/ENVIRONMENT_DIGITAL_TWIN.md` — v3.7.0 Environment Digital Twin models, atomic storage, 2D/3D editor & overlays.
-- `docs/CONTROL_CENTER_SETUP_WIZARD.md` — v3.7.0 SQL Server Setup Wizard, Python ML Setup, DPAPI security & Diagnostics.
-- `docs/PERFORMANCE_ACCURACY_AUDIT.md` — v3.8.0 verified bottlenecks, fixes & remaining gaps.
-- `docs/PERFORMANCE_BENCHMARKS.md` — v3.8.0 measured Python before/after benchmarks, test results & `NOT VERIFIED` matrix.
-- `docs/MATH_ML_ACCURACY_AUDIT.md` — v3.8.0/v3.8.1 formula verification, edge-case guards, `evaluation.py` protocol & RF limits.
-- `docs/V4_TECHNICAL_AUDIT.md` — v4.0 full 152-file audit report (P0/P1/P2 findings).
-- `docs/V4_UPGRADE_SUMMARY.md` — v4.0 fixes, measured verification results & post-v4.0 roadmap.
-- `TDM_REFERENCE/ARCHITECTURE.md` — early architecture notes; **prefer this file** for current SQL Server layout and file map.
+- `docs/V41_NETWORK_INTELLIGENCE_SUMMARY.md` — v4.1.0 unified 7-group navigation & Network Intelligence overview.
+- `docs/V4_RELEASE_BLOCKER_RESOLUTION.md` — v4.0.0 security, config parity, isolated deployment & verification report.
+- `docs/ENVIRONMENT_DIGITAL_TWIN.md` — Environment Digital Twin models, atomic storage, 2D/3D editor & overlays.
+- `docs/CONTROL_CENTER_SETUP_WIZARD.md` — SQL Server Setup Wizard, Python ML Setup, DPAPI security & Diagnostics.
+- `docs/MANUAL_MODEL_TRAINING.md` — Real ground-truth training workflow (`train_models.py --mode real`).

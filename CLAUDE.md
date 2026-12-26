@@ -6,7 +6,6 @@ to detect motion/zones/anomalies (no cameras), stores to SQL Server, visualizes 
 **Read `PROJECT_GUIDE.md` first** — canonical file-level map (feature → View/ViewModel/Service,
 gRPC endpoints, DB tables, "where do I change X"). This file covers conventions, stack, and
 constraints that PROJECT_GUIDE doesn't. Don't re-derive what PROJECT_GUIDE already states.
-Ignore `TDM_REFERENCE/ARCHITECTURE.md` (outdated, SQLite era).
 
 ## Architecture (data flow, one scan tick)
 
@@ -42,8 +41,7 @@ src/StarSensing.Engine/      Services/, Workers/            — scan→store→p
 src/StarSensing.Dashboard/   Views/, ViewModels/, Services/, Models/, Themes/ — WPF, 7 tabs
 src/StarSensing.Python/      *.py, models/ (.keras), protos/ — gRPC ML server + offline training
 scripts/                     Setup, launch, purge PowerShell scripts + sql/
-docs/                        MANUAL_MODEL_TRAINING.md
-TDM_REFERENCE/               outdated — ignore
+docs/                        Active feature & verification docs
 ```
 
 ## Coding standards & naming conventions
@@ -145,8 +143,6 @@ replay data, and stale access points — all configured in `appsettings.json` `S
 - SQL connection strings are **hardcoded** in Dashboard services (`LocationStoreService`,
   `SensingDataService`) — same string as Engine's `appsettings.json`, kept in sync manually.
 - No DI container / ORM on the Dashboard side — services instantiated directly in `MainViewModel`.
-- `TDM_REFERENCE/ARCHITECTURE.md` describes an old SQLite-based design — fully superseded by
-  SQL Server; do not use it as a reference.
 
 ## Important business rules
 

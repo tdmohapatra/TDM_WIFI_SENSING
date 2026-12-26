@@ -87,7 +87,7 @@ scripts/                     Setup, launch, purge, and Publish-Portable.ps1 scri
 docs/                        Architecture guides, benchmarks, audits & screenshots
 ```
 
-See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/V4_TECHNICAL_AUDIT.md`](docs/V4_TECHNICAL_AUDIT.md), [`docs/V4_UPGRADE_SUMMARY.md`](docs/V4_UPGRADE_SUMMARY.md), [`docs/LIVE_SENSING_V35_IMPLEMENTATION.md`](docs/LIVE_SENSING_V35_IMPLEMENTATION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md), [`docs/PERFORMANCE_BENCHMARKS.md`](docs/PERFORMANCE_BENCHMARKS.md), and [`docs/MATH_ML_ACCURACY_AUDIT.md`](docs/MATH_ML_ACCURACY_AUDIT.md).
+See [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) for the file-level map, [`CHANGELOG.md`](CHANGELOG.md) for releases, [`SETUP_REQUIREMENTS.md`](SETUP_REQUIREMENTS.md) for configuration & portability, [`docs/V41_NETWORK_INTELLIGENCE_SUMMARY.md`](docs/V41_NETWORK_INTELLIGENCE_SUMMARY.md), [`docs/V4_RELEASE_BLOCKER_RESOLUTION.md`](docs/V4_RELEASE_BLOCKER_RESOLUTION.md), [`docs/ENVIRONMENT_DIGITAL_TWIN.md`](docs/ENVIRONMENT_DIGITAL_TWIN.md), [`docs/CONTROL_CENTER_SETUP_WIZARD.md`](docs/CONTROL_CENTER_SETUP_WIZARD.md), and [`docs/MANUAL_MODEL_TRAINING.md`](docs/MANUAL_MODEL_TRAINING.md).
 
 ## Getting started
 
