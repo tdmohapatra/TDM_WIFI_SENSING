@@ -524,7 +524,7 @@ public partial class AreaMapViewModel : ObservableObject
                 if (dispatcher.CheckAccess())
                     ApplyMeasurementBatch(batch);
                 else
-                    dispatcher.BeginInvoke(() => ApplyMeasurementBatch(batch), DispatcherPriority.Background);
+                    _ = dispatcher.BeginInvoke(() => ApplyMeasurementBatch(batch), DispatcherPriority.Background);
             }
         }
         catch (OperationCanceledException) { }

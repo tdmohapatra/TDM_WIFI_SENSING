@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.8.2] - 2026-12-26
+
+### Fixed
+- **Zero-warning, zero-vulnerability `.NET 10` build:**
+  - Pinned `System.Security.Cryptography.Pkcs` to `10.0.16` in `src/StarSensing.Engine/StarSensing.Engine.csproj`, resolving transitive `NU1902`/`NU1903` advisories (`dotnet list --vulnerable` reports no vulnerable packages).
+  - Discarded fire-and-forget `Dispatcher.BeginInvoke` tasks in `SolidViewViewModel`, `AreaMapViewModel`, and `SignalMonitorViewModel`, resolving all 3 `CS4014` warnings.
+
+### Documentation
+- Updated `docs/PERFORMANCE_BENCHMARKS.md` and `docs/PERFORMANCE_ACCURACY_AUDIT.md` with live SQL Server space/index profiling (`dbo.WiFi_Features` PK fragmentation & unused indexes), rolled-back 25-row insert timing (`6.33 → 3.32 ms`), and measured `ZoneClusterer` KMeans `n_init` inertia trade-off (`n_init=10` kept).
+
 ## [3.8.1] - 2026-12-26
 
 ### Changed

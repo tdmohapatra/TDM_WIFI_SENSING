@@ -122,7 +122,7 @@ public partial class SolidViewViewModel : ObservableObject
             {
                 long ms = batch.Timestamp?.ToDateTimeOffset().ToUnixTimeMilliseconds()
                           ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                Application.Current.Dispatcher.BeginInvoke(() =>
+                _ = Application.Current.Dispatcher.BeginInvoke(() =>
                 {
                     foreach (var m in batch.Measurements)
                         Append(m.Bssid, ms, m.RssiDbm);

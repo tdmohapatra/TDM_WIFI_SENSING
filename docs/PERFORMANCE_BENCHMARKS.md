@@ -45,22 +45,57 @@ Captured via `Get-Process` before restart (`v3.7.0`) and exported via the Launch
 
 ---
 
-## 4. Build & Automated Test Verification (v3.8.0)
+## 4. SQL Server Live Profiling & Rolled-Back Insert Benchmark
 
-| Check | Command | Result |
-|---|---|---|
-| `.NET 10` Solution Build (`Release`) | `dotnet build StarSensing.slnx -c Release --no-restore -p:BaseOutputPath=...` | **0 Errors**, 8 pre-existing warnings (`NU1902`/`NU1903` + `3 × CS4014`), `13.24 s` |
-| `.NET 10` xUnit Tests | `dotnet test tests/StarSensing.Tests/StarSensing.Tests.csproj -c Release --no-build` | **11/11 Passed** (`951 ms`) |
-| Python Unit Tests | `.\venv\Scripts\python.exe -m unittest discover -s tests -v` | **13/13 Passed** (`3.442 s`) |
+Measured against live `localhost/StarSensing` (`MSSQLSERVER` Running):
+
+| Table | Rows | Total / Used Space | Notes |
+|---|---:|---:|---|
+| `WiFi_Features` | `222,532` (`19,419` batches) | `503.15 MB` total | Clustered PK: `392.07 MB` total / `64.75 MB` used (~83.5% fragmented extents); `IDX_WiFi_Features_Bssid`: `81.88 MB` total, `0` seeks/scans/lookups, `74,483` updates |
+| `Measurements` | `89,731` | `80.02 MB` | `IDX_Measurements_Bssid_Timestamp`: `200` seeks; `IDX_Measurements_Timestamp`: `48` seeks |
+| `Environment_Batches` | `20,258` | `10.15 MB` | `IDX_Environment_Batches_BatchId`: `0` seeks/scans/lookups, `20,261` updates |
+| `Zone_State` | `20,454` | `5.39 MB` | `IDX_Zone_State_Timestamp`: `10` seeks |
+| `Labeled_Sessions` | `0` | `0.00 MB` | Empty — ready for real physical recordings |
+
+| Query / Operation | Rows | Latency |
+|---|---:|---:|
+| `Measurements` (latest) | `500` | `3.01 ms` |
+| `WiFi_Features` (latest) | `200` | `2.30 ms` |
+| `Zone_State` (latest) | `100` | `1.63 ms` |
+| `Motion_Events` (latest) | `30` | `1.58 ms` |
+| Rolled-back 25-row `INSERT` (row-by-row vs `fast_executemany`) | `25` | `6.33 ms` → `3.32 ms` (`1.91×` faster; count unchanged `89,731`) |
+
+*(No live indexes were dropped or rebuilt automatically; optional DBA action: `ALTER INDEX ALL ON dbo.WiFi_Features REBUILD` can reclaim ~`400 MB` of unused extents.)*
 
 ---
 
-## 5. Explicitly `NOT VERIFIED` Items
+## 5. `ZoneClusterer` KMeans `n_init` Trade-Off (Measured)
+
+| Config (`20 APs × 6 features`, 15 runs) | Median / p95 | Inertia | Decision |
+|---|---:|---:|---|
+| `n_init=10` (current) | `14.83 ms` / `15.85 ms` | `29.954` | **Kept** — tighter clusters outweigh `~10 ms` on `0.2–0.5 Hz` scans |
+| `n_init=3` | `4.89 ms` / `5.10 ms` | `32.586` (`+8.8%` worse) | Rejected |
+| `n_init=1` | `2.03 ms` / `2.23 ms` | `34.923` (`+16.6%` worse) | Rejected |
+
+---
+
+## 6. Build & Automated Test Verification
+
+| Check | Command | Result |
+|---|---|---|
+| NuGet Vulnerability Audit (`StarSensing.Engine`) | `dotnet list src/StarSensing.Engine/StarSensing.Engine.csproj package --include-transitive --vulnerable` | **No vulnerable packages** (`System.Security.Cryptography.Pkcs` pinned to `10.0.16`) |
+| `.NET 10` Solution Build (`Release`) | `dotnet build StarSensing.slnx -c Release --no-restore -p:BaseOutputPath=...` | **0 Warnings, 0 Errors** (`17.42 s`) |
+| `.NET 10` xUnit Tests | `dotnet test tests/StarSensing.Tests/StarSensing.Tests.csproj -c Release --no-build` | **11/11 Passed** (`810 ms`) |
+| Python Unit Tests | `.\venv\Scripts\python.exe -m unittest discover -s tests -v` | **17/17 Passed** (`3.532 s`) |
+
+---
+
+## 7. Explicitly `NOT VERIFIED` Items
 
 | Item | Reason |
 |---|---|
-| Engine GC allocs, exact `pyRpc`/`sql`/`proc` batch ms under live traffic | Not yet collected from 60-batch Engine console log summary |
-| Live `SqlBulkCopy` insert latency, query/index usage, retention purge duration | Not benchmarked against active SQL Server load yet |
+| Physical labeled-session accuracy (`evaluation.py` P/R/F1/FA-per-hr) | Requires real room recordings in `dbo.Labeled_Sessions` (currently `0` rows; never fabricated) |
+| Engine 60-batch console log timing (`pyRpc`/`sql`/`proc` ms) | Running Engine process is still `3.8.0.0`; restart after full rebuild to observe |
 | ONNX Runtime / TFLite comparison vs. TensorFlow `2.21.0` | `onnxruntime`, `tf2onnx`, `tflite_runtime`, `ai_edge_litert` not installed in venv |
-| Real-world Precision / Recall / F1 / False alarms per hour / Confusion matrix | Requires independent human-labeled CSV sessions run via `evaluation.py` |
 | Multi-hour / 24-hour stability soak test | Only a 2-minute live benchmark (`n=60` per process) has been recorded |
+| Clean-machine portable zip & SQL Auth login flow | Requires second Windows PC / dedicated SQL login |

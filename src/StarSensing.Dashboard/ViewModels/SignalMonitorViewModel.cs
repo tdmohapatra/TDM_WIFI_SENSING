@@ -445,7 +445,7 @@ public partial class SignalMonitorViewModel : ObservableObject
 
             await foreach (var batch in call.ResponseStream.ReadAllAsync(ct))
             {
-                Application.Current.Dispatcher.BeginInvoke(() =>
+                _ = Application.Current.Dispatcher.BeginInvoke(() =>
                 {
                     // Update filter manager — preserves IsSelected state
                     foreach (var m in batch.Measurements)

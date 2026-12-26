@@ -34,8 +34,9 @@ Per scope rules (no unnecessary dependencies, no unbenchmarked runtime swap), Te
 
 ## 3. Remaining Opportunities & Known Limitations
 
-1. **Spatial KMeans Fallback (`spatial_inference.py:34`):** When `ZonePredictor` returns `< 2` zones and `>= 4` APs are present, `ZoneClusterer` still executes `KMeans(n_init=10)`. Benchmark before adjusting `n_init` or gating it on `len(zones) == 0`.
-2. **Pre-existing Build Notices:** Transitive NuGet advisory `NU1902`/`NU1903` on `System.Security.Cryptography.Pkcs 9.0.13` (in `StarSensing.Engine`) and 3 pre-existing `CS4014` warnings in Dashboard ViewModels (`SolidViewViewModel`, `AreaMapViewModel`, `SignalMonitorViewModel`).
-3. **Uncommitted Trained Model Files:** `src/StarSensing.Python/models/*.keras` and `models/backups/` were modified locally prior to v3.8 completion (left untouched; do not auto-retrain).
-4. **Hardware Limits:** Commodity Windows RSSI (`~0.2–0.5 Hz`) cannot guarantee 100% obstacle/human detection accuracy or sub-second motion FFT detection.
-5. **Not Yet Verified Live:** Post-restart Engine+SQL+Dashboard live throughput, `SqlBulkCopy` latency under active SQL Server writes, ONNX Runtime comparison, real labeled-session accuracy (`evaluation.py`), and multi-hour/24-hour stability soak tests remain `NOT VERIFIED`.
+1. **Spatial KMeans Fallback (`zone_cluster.py`):** Measured `n_init=10` (`14.83 ms`, inertia `29.954`) vs. `n_init=3` (`4.89 ms`, inertia `32.586`, `+8.8%` worse). **Kept `n_init=10`** since `~10 ms` on a `0.2–0.5 Hz` scan loop does not justify noisier clusters.
+2. **Build Warnings & Security Advisory — RESOLVED:** Pinned `System.Security.Cryptography.Pkcs` to `10.0.16` in `StarSensing.Engine.csproj` (**no vulnerable packages**) and discarded fire-and-forget `Dispatcher.BeginInvoke` tasks in `SolidViewViewModel`, `AreaMapViewModel`, and `SignalMonitorViewModel`. Solution now builds with **`0 Warning(s), 0 Error(s)`**.
+3. **SQL Server Extent Bloat & Unused Indexes (Observation Only):** Live profiling showed `dbo.WiFi_Features` allocates `392.07 MB` for `64.75 MB` of used PK pages (~83.5% fragmented extents), and `IDX_WiFi_Features_Bssid` (`81.88 MB`, `74,483` updates) + `IDX_Environment_Batches_BatchId` (`20,261` updates) have `0` seeks/scans/lookups. Left untouched automatically; optional manual maintenance is `ALTER INDEX ALL ON dbo.WiFi_Features REBUILD`.
+4. **Uncommitted Trained Model Files:** `src/StarSensing.Python/models/*.keras` remain modified locally prior to v3.8 completion (left untouched; do not auto-retrain).
+5. **Hardware Limits:** Commodity Windows RSSI (`~0.2–0.5 Hz`) cannot guarantee 100% obstacle/human detection accuracy or sub-second motion FFT detection.
+6. **Not Yet Verified Live:** Real labeled-session accuracy (`dbo.Labeled_Sessions` currently has `0` rows), ONNX Runtime comparison, Engine 60-batch log summary post-restart, and multi-hour/24-hour stability soak tests remain `NOT VERIFIED`.
